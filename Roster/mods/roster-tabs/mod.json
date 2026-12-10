@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Roster tabs",
+  "cloned_from": {
+    "name": "md-tabs",
+    "version": "0.1.21"
+  }
+}

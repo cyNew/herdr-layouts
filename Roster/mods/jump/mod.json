@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Jump to waiting agent",
+  "overlay": { "kind": "popup", "width": 1, "height": 1 },
+  "palette": [{ "title": "Jump to the next agent that needs you", "command": "mod.open", "args": { "name": "jump" }, "words": "attention blocked done inbox" }]
+}
