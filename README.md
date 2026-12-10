@@ -7,6 +7,12 @@
 | `Dune/` | Dune | 仿 Rex 的外观：圆角面板、自由排布的标签、左侧空间与 agent 列表。浅色用 Serendipity Morning（暖色 chrome），深色用 Atom One Dark，跟随系统切换。 |
 | `Roster/` | Roster | 侧栏是一棵「机器 › 空间 › agent」的树；侧栏和终端区是两张对齐的圆角卡片。配色 One Dark / One Light，跟随系统切换。 |
 
+| Dune | Roster |
+|---|---|
+| ![Dune](Dune/preview.png) | ![Roster](Roster/preview.png) |
+
+每个布局文件夹里的 `RECIPE.md` 是给代理看的构建说明（英文）：从空目录照着它也能重建这个布局。
+
 ## 安装
 
 把某个布局文件夹里的 `layouts/`、`mods/`、`themes/` 复制进 Herdr 配置目录下的同名目录，然后在 Herdr 的 Settings › Look 里选择这个布局（或 `ctrl-shift-l` 切换）。
