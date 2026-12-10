@@ -1,6 +1,7 @@
 // Lilypad's pane header, drawn after Kero's: what runs in the pane and where; with
-// several panes, its state, branch and what its agent says, and split, zoom and
-// close on the focused one. The right-panel toggle sits at the end.
+// several panes, its state and branch; what its agent says; split and close on the
+// focused pane and the one under the pointer (zoom too beside other panes). The
+// right-panel toggle sits at the end.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, home, layout, panes, props, run, shared, spaces, theme } from "herdr";
@@ -78,7 +79,9 @@ export default class LilypadPane extends View {
     const words = agent && p.status && p.status !== "idle" ? said(agent.title) : "";
     const panelHidden = Boolean(findNode(layout(), "panel")?.hidden);
     const toggle = panelHidden && (alone || p.focused);
-    const tools = !alone && (p.focused || this.hovered);
+    // Split and close sit on the focused pane and the one under the pointer, a lone pane too;
+    // zoom only beside other panes.
+    const tools = p.focused || this.hovered;
     const lead = p.status === "working" ? svg(ICON("spinner")).size(16).flex_none().text_color(t.working).spin(1000)
       : p.status === "blocked" ? svg(ICON("target")).size(16).flex_none().text_color(t.blocked)
       : program?.agent && program.icon ? (program.tint ? svg(program.icon).size(17).flex_none().text_color(t.muted) : image(program.icon).size(17).flex_none())
@@ -100,7 +103,7 @@ export default class LilypadPane extends View {
       .when(tools && !p.zoomed, el => el
         .child(this.button(t, `lilypad-split-r-${pane}`, "split-right", zh() ? "向右拆分" : "Split right", () => run("pane.split", { direction: "right", pane })))
         .child(this.button(t, `lilypad-split-d-${pane}`, "split-down", zh() ? "向下拆分" : "Split down", () => run("pane.split", { direction: "down", pane })))
-        .child(this.button(t, `lilypad-zoom-${pane}`, "expand", zh() ? "放大窗格" : "Zoom pane", () => run("pane.zoom", { pane })))
+        .when(!alone, el => el.child(this.button(t, `lilypad-zoom-${pane}`, "expand", zh() ? "放大窗格" : "Zoom pane", () => run("pane.zoom", { pane }))))
         .child(this.button(t, `lilypad-close-${pane}`, "close", zh() ? "关闭窗格" : "Close pane", () => run("pane.close", { pane }))))
       .when(toggle, el => el.child(this.button(t, `lilypad-panel-${pane}`, "panel-right", zh() ? "显示改动和文件" : "Show changes and files", () => run("layout.show", { id: "panel" }))));
   }
