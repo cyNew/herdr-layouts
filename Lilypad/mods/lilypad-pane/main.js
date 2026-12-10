@@ -1,10 +1,11 @@
 // Lilypad's pane header, drawn after Kero's: what runs in the pane and where; with
 // several panes, its state and branch; what its agent says; split and close on the
-// focused pane and the one under the pointer (zoom too beside other panes). The
-// right-panel toggle sits at the end.
+// focused pane and the one under the pointer (zoom too beside other panes); on a
+// helper kept as a tab, a button that tucks it back under its agent. The right-panel
+// toggle sits at the end.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, home, layout, panes, props, run, shared, spaces, theme } from "herdr";
+import { agents, home, layout, panes, props, run, shared, spaces, terminals, theme } from "herdr";
 
 const ICON = name => `mods/lilypad-side/icons/${name}.svg`;
 // Words follow the language the sidebar learned (shared "lilypad.lang").
@@ -82,6 +83,10 @@ export default class LilypadPane extends View {
     // Split and close sit on the focused pane and the one under the pointer, a lone pane too;
     // zoom only beside other panes.
     const tools = p.focused || this.hovered;
+    // A helper kept as a tab of its own, whose agent shows in another tab, can go back under it.
+    const own = alone && p.terminal ? terminals().find(k => k.address === p.terminal) : null;
+    const parent = own?.parent ? all.find(x => x.terminal === own.parent && x.tab !== p.tab) : null;
+    const parentName = parent ? parent.name || parent.program?.name || "agent" : "";
     const lead = p.status === "working" ? svg(ICON("spinner")).size(16).flex_none().text_color(t.working).spin(1000)
       : p.status === "blocked" ? svg(ICON("target")).size(16).flex_none().text_color(t.blocked)
       : program?.agent && program.icon ? (program.tint ? svg(program.icon).size(17).flex_none().text_color(t.muted) : image(program.icon).size(17).flex_none())
@@ -105,6 +110,8 @@ export default class LilypadPane extends View {
         .child(this.button(t, `lilypad-split-d-${pane}`, "split-down", zh() ? "向下拆分" : "Split down", () => run("pane.split", { direction: "down", pane })))
         .when(!alone, el => el.child(this.button(t, `lilypad-zoom-${pane}`, "expand", zh() ? "放大窗格" : "Zoom pane", () => run("pane.zoom", { pane }))))
         .child(this.button(t, `lilypad-close-${pane}`, "close", zh() ? "关闭窗格" : "Close pane", () => run("pane.close", { pane }))))
+      .when(tools && Boolean(parent), el => el.child(this.button(t, `lilypad-tuck-${pane}`, "tuck",
+        zh() ? `放回 ${parentName} 下面` : `Tuck back under ${parentName}`, () => run("terminal.park", { terminal: p.terminal }))))
       .when(toggle, el => el.child(this.button(t, `lilypad-panel-${pane}`, "panel-right", zh() ? "显示改动和文件" : "Show changes and files", () => run("layout.show", { id: "panel" }))));
   }
 }

@@ -1,7 +1,8 @@
 // Lilypad's sidebar, drawn after Kero's: each space is a project heading, each of its
 // tabs a session row (what runs there, what it says or where it is, how long ago,
-// its state), with the helpers its agents started (hc run) nested under it; after
-// them, a row for each other machine that has no space yet.
+// its state), with the helpers its agents started (hc run) nested under it; a helper
+// kept as a tab of its own drags back onto its agent's row to nest again. After them,
+// a row for each other machine that has no space yet.
 // Parts by props().part: "top" (window buttons, sidebar toggle, new tab), "list",
 // "foot" (open, search, settings, counts), "bar" (the strip over the panes, which
 // takes the toggle when the sidebar is hidden), "open" (the open button's menu,
@@ -42,6 +43,7 @@ const say = {
   away: () => zh() ? "连不上" : "Not reachable",
   showHelpers: () => zh() ? "展开子 agent" : "Show helpers",
   keep: () => zh() ? "保留为标签页" : "Keep as a tab",
+  tuckHere: () => zh() ? "松开放回这里" : "Drop to tuck it in",
   goTo: () => zh() ? "前往它的窗格" : "Go to its pane",
   close: () => zh() ? "关闭" : "Close",
   hideHelpers: () => zh() ? "收起子 agent" : "Hide helpers",
@@ -260,7 +262,12 @@ export default class LilypadSide extends View {
     if (!this.firstSeen.has(tab.id)) this.firstSeen.set(tab.id, now);
     const since = tab.changed_at ?? agent?.since ?? this.firstSeen.get(tab.id);
     const helpers = helpersOf(tab.id);
-    return { tab, space, mine, lead, program, cwd, name, sub, subTone, since, helpers, state: tabState(tab, helpers) };
+    // A helper kept as a tab of its own (one pane, its terminal started by an agent shown in
+    // another tab) can go back under that agent.
+    const own = mine.length === 1 && mine[0].terminal ? terminals().find(k => k.address === mine[0].terminal) : null;
+    const parentTab = own?.parent ? ps.find(p => p.terminal === own.parent)?.tab : null;
+    const park = parentTab && parentTab !== tab.id ? { terminal: own.address, parentTab } : null;
+    return { tab, space, mine, lead, program, cwd, name, sub, subTone, since, helpers, state: tabState(tab, helpers), park };
   }
 
   mark(t, status, attention) {
@@ -299,6 +306,10 @@ export default class LilypadSide extends View {
     };
     const open = this.open.has(tab.id) && s.mine.length > 1;
     const folded = this.folded.has(tab.id);
+    const drag = this.drag?.moving ? this.drag : null;
+    const dragged = drag?.tab === tab.id;
+    const target = drag?.parentTab === tab.id;
+    const over = target && drag.over === tab.id;
     const head = h_flex().w_full().min_w(0).h(20).gap(8).items_center()
       .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.foreground)
         .when(attention, el => el.font_semibold()).child(s.name))
@@ -310,15 +321,38 @@ export default class LilypadSide extends View {
         .child(svg(ICON(open ? "chevron-down" : "chevron-right")).size(11))))
       .when(s.helpers.length > 0, el => el.child(this.helperChip(t, tab.id, s.helpers, folded)))
       .child(div().flex_1())
-      .child(div().flex_none().text_size(12.5).text_color(t.dim).child(say.ago(now - s.since)))
+      .when(target, el => el.child(div().flex_none().text_size(12.5).font_semibold().text_color(t.accent).child(say.tuckHere())))
+      .when(!target, el => el.child(div().flex_none().text_size(12.5).text_color(t.dim).child(say.ago(now - s.since))))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, s.state, attention)));
     const card = h_flex().id(`lilypad-tab-${tab.id}`).w_full().h(49).flex_none().pl(12).pr(10).gap(9).items_center()
       .rounded(8).border_1()
-      .border_color(shown ? (dark ? "#4a4c59" : t.border) : "#00000000")
+      .border_color(target ? t.accent + (over ? "" : "80") : shown ? (dark ? "#4a4c59" : t.border) : "#00000000")
       .when(shown, el => el.bg(t.selected).shadow_xs())
-      .when(!shown, el => el.hover(st => st.bg(dark ? "#ffffff0a" : "#ffffff80")))
+      .when(over, el => el.bg(t.accent + "1f"))
+      .when(!shown && !target, el => el.hover(st => st.bg(dark ? "#ffffff0a" : "#ffffff80")))
+      .when(dragged, el => el.opacity(0.5))
       .cursor_pointer()
-      .on_click((e, _cx) => { if (e.click_count === 2) run("tab.rename", { id: tab.id }); else select(); })
+      .when(Boolean(s.park), el => el
+        .on_mouse_down("left", e => { this.drag = { ...s.park, tab: tab.id, x: e.position.x, y: e.position.y, moving: false, over: null }; }))
+      .on_mouse_move((e, cx) => {
+        const d = this.drag;
+        if (!d) return;
+        if (!d.moving && Math.hypot(e.position.x - d.x, e.position.y - d.y) > 4) { d.moving = true; cx.notify(); }
+        const now_over = d.moving && tab.id === d.parentTab ? tab.id : null;
+        if (d.over !== now_over) { d.over = now_over; cx.notify(); }
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        const d = this.drag;
+        this.drag = null;
+        if (!d?.moving) return;
+        this.dropped = Date.now(); // the click that ends a drag selects nothing
+        if (d.over === tab.id) run("terminal.park", { terminal: d.terminal });
+        cx.notify();
+      })
+      .on_click((e, _cx) => {
+        if (Date.now() - (this.dropped ?? 0) < 400) return;
+        if (e.click_count === 2) run("tab.rename", { id: tab.id }); else select();
+      })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
         openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } });
@@ -487,7 +521,16 @@ export default class LilypadSide extends View {
       this.git.want(places, cx);
       learnHomes([...new Set(sp.map(s => s.machine).filter(Boolean))], cx);
     }
+    // A drag ends with the button: released off the rows, or outside the window.
+    const endDrag = cx => {
+      if (!this.drag) return;
+      if (this.drag.moving) this.dropped = Date.now();
+      this.drag = null;
+      cx.notify();
+    };
     return v_flex().id("lilypad-list").size_full().min_h(0).px(10).pt(12).pb(12)
+      .on_mouse_up("left", (_e, cx) => endDrag(cx))
+      .on_window_mouse_move((e, cx) => { if (this.drag && e.pressed_button !== "left") endDrag(cx); })
       .overflow_y_scrollbar().mode?.("hover")
       .children(children);
   }
