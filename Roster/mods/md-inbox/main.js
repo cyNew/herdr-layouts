@@ -7,7 +7,8 @@ import { agents, checking, exec, focused, run, spaces, theme, window } from "her
 const ink = (a) => theme().foreground + a, acc = (a = "") => theme().accent + a; // light/dark-safe overlays
 
 const LINE = () => ink("0f"), FILL = () => ink("06");
-const caps = s => [...s.toUpperCase()].join(" ");
+// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+const caps = s => s.toUpperCase();
 const clean = s => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
 function ago(ms) {

@@ -7,8 +7,8 @@ import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 const ink = (a) => theme().foreground + a, acc = (a = "") => theme().accent + a; // light/dark-safe overlays
 
-// Small caps: gpui has no letter-spacing, so hair spaces sit between the letters.
-const caps = s => [...s.toUpperCase()].join("\u200a");
+// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+const caps = s => s.toUpperCase();
 
 export default class SheetSide extends View {
   init(_props, cx) {

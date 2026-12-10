@@ -41,8 +41,8 @@ function branchLabel(t, branch) {
     .child(div().truncate().child(branch));
 }
 
-// Small caps: gpui has no letter-spacing, so hair spaces sit between the letters.
-const caps = s => [...s.toUpperCase()].join("\u200a");
+// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+const caps = s => s.toUpperCase();
 
 // Tab and bot marks: icons/tab.svg (codicons terminal) and icons/bot.svg (MDI robot-outline).
 function countIcon(t, icon) {
@@ -114,7 +114,7 @@ export default class Roster extends View {
       .child(svg(ICON(`chevron-${folded ? "right" : "down"}`)).size(12).text_color(t.dim));
   }
 
-  // Level 1: a section title. Icon, small caps name, connection dot; count, +, fold.
+  // Level 1: a section title. Icon, uppercase name, connection dot; count, +, fold.
   machineHeader(t, m, count, first) {
     const key = `m:${m.name ?? ""}`;
     const off = m.layout === "unavailable";

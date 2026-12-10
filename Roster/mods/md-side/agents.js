@@ -341,7 +341,7 @@ export class AgentList {
       const open = idle ? this.idleOpen : !this.folded.has(id);
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(24).px(8).gap(7).flex_none().items_center().text_size(10)
-        .text_color(idle ? t.dim : t[state] ?? t.dim).child(div().font_semibold().truncate().child([...String(label).toUpperCase()].join("\u200a")))
+        .text_color(idle ? t.dim : t[state] ?? t.dim).child(div().font_semibold().truncate().child(String(label).toUpperCase()))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => {
