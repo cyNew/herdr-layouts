@@ -11,8 +11,8 @@ Left to right, top to bottom. The desk behind everything is the theme's `chrome`
 - **Themes:** light `serendipity-morning-warm` (terminal `#fffaf3`, text `#575279`, warm chrome `#f6ede6`) and dark `atom-one-dark` (terminal `#21252b`, text `#abb2bf`). The layout sets no fonts: the person's Herdr settings decide them.
 - **Sidebar column, 232px** (44–480):
   - **Top, 46px:** a search box ("Search or run", translucent `background`, no border, ⇧⌘P hint) and the sidebar toggle, centred on the tab row.
-  - **Spaces** (weight 1, min 120): a small-caps "SPACES" heading (10.5 semibold dim) with +; one row per space with a 20px radius-6 letter mark (or a dot or color, per the layout's Space marks option) and the name; the branch and ahead/behind show only where unusual.
-  - **Agents** (weight 3, min 90): a small-caps "AGENTS n" heading with a sort button (clock: by urgency and time; layers: grouped by status, "Working", "Needs you", "Done", "Idle"; pinned agents stay on top); each row an app tile, the space name and the terminal title, its age and a status mark.
+  - **Spaces** (weight 1, min 120): a "SPACES" heading in plain capitals (10.5 semibold dim) with +; one row per space with a 20px radius-6 letter mark (or a dot or color, per the layout's Space marks option) and the name; the branch and ahead/behind show only where unusual.
+  - **Agents** (weight 3, min 90): an "AGENTS n" heading with a sort button (clock: by urgency and time; layers: grouped by status, "Working", "Needs you", "Done", "Idle"; pinned agents stay on top); each row an app tile, the space name and the terminal title, its age and a status mark.
   - **Footer, 32px:** the machine switcher ("This computer") and settings. No border.
   - The divider between Spaces and Agents is transparent (accent on hover), still draggable.
 - **Work column:**
@@ -35,7 +35,7 @@ Left to right, top to bottom. The desk behind everything is the theme's `chrome`
 - **Mods** (clones of shipped ones): `dune-side` (from `sheet-side`: top, spaces, agents, foot by `props.part`), `dune-tabs` (from `sheet-tabs`: title, tabs, Files / Changes), `dune-pane` (from `sheet-pane`), `dune-peek` (from `peek`: the bar on a sub-agent peek). Shipped mods used: `files`, `changes`, `menu`, `new-menu`, `picker`, `machine-add`, `worktree`, `workspace-chrome`, `pane`.
 - **herdr functions:** `spaces()`, `agents()`, `terminals()`, `panes()`, `machines()`, `focused()`, `theme()`, `layout()`, `layoutOptions()`, `props()`, `shared()` / `setShared()` (space colors, sidebar width), `watchFolder()`, `openOverlay()`.
 - **Programs it runs:** `git` in each space's folder (top level, common dir, branch, ahead/behind) while watching the repository; `hc machine ls --json`; `hc label <terminal> herdr.pinned=…` for pins. Nothing reaches the network.
-- **Helpers:** `veil(c, a)` appends alpha to a theme color; `caps()` makes small caps with hair spaces (gpui has no letter spacing); `TILE_COLORS` lives in both `dune-tabs` and `dune-side` and must stay in step.
+- **Helpers:** `veil(c, a)` appends alpha to a theme color; `caps()` upper-cases section titles (gpui has no letter spacing, and hair spaces between letters looked far too wide with CJK UI fonts); `TILE_COLORS` lives in both `dune-tabs` and `dune-side` and must stay in step.
 
 ## Watch out
 
