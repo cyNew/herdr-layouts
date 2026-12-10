@@ -1,13 +1,15 @@
 // Lilypad's sidebar, drawn after Kero's: each space is a project heading, each of its
 // tabs a session row (what runs there, what it says or where it is, how long ago,
-// its state); after them, a row for each other machine that has no space yet.
+// its state), with the helpers its agents started (hc run) nested under it; after
+// them, a row for each other machine that has no space yet.
 // Parts by props().part: "top" (window buttons, sidebar toggle, new tab), "list",
 // "foot" (open, search, settings, counts), "bar" (the strip over the panes, which
-// takes the toggle when the sidebar is hidden) and "open" (the open button's menu,
-// a popup: a folder here, or a space on another machine).
+// takes the toggle when the sidebar is hidden), "open" (the open button's menu,
+// a popup: a folder here, or a space on another machine) and "peek" (the bar over a
+// helper's terminal in the peek dialog).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, checking, closeOverlay, layout, machines, openOverlay, panes, pickFolder, props, run, settings, spaces, theme, window } from "herdr";
+import { agents, checking, closeOverlay, layout, machines, openOverlay, panes, pickFolder, props, run, settings, setShared, shared, spaces, terminals, theme, window } from "herdr";
 import { Git } from "./git.js";
 import { base, learnHomes, learnLanguage, tilde, zh } from "./places.js";
 
@@ -38,13 +40,20 @@ const say = {
   noSpaces: () => zh() ? "还没有空间" : "No spaces yet",
   connecting: () => zh() ? "连接中…" : "Connecting…",
   away: () => zh() ? "连不上" : "Not reachable",
+  showHelpers: () => zh() ? "展开子 agent" : "Show helpers",
+  keep: () => zh() ? "保留为标签页" : "Keep as a tab",
+  goTo: () => zh() ? "前往它的窗格" : "Go to its pane",
+  close: () => zh() ? "关闭" : "Close",
+  hideHelpers: () => zh() ? "收起子 agent" : "Hide helpers",
 };
 
 // Another machine's name, the state of its line, and whether a space can start there.
 const others = () => machines().filter(m => m.name);
 const ready = m => m.layout === "ready";
 
-// A folder on this computer, as a space here even when the shown space is elsewhere.
+// A folder on this computer, as a space here even when the shown space is elsewhere. The
+// footer asks: the open menu is a popup, gone before the picker answers, so it leaves the
+// asking to the footer through shared "lilypad.pick".
 async function openFolder() {
   const folder = await pickFolder({ prompt: say.open() });
   if (folder) run("space.new", { folder, machine: "" });
@@ -76,12 +85,70 @@ const said = s => {
 };
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 
+// Helpers: live terminals an agent started (hc run) that no pane shows, nested under the
+// tab whose pane started them, as deep as they go. A helper's "done" is no news for its
+// tab, which takes the most urgent state of itself and its helpers.
+const urgency = { blocked: 4, working: 3, done: 2, idle: 1 };
+const plain = status => status === "error" ? "blocked" : status;
+const mostUrgent = states => states.reduce((a, b) => (urgency[b] ?? 0) > (urgency[a] ?? 0) ? b : a, null);
+function helpersByTab(ps) {
+  const inPane = new Set(ps.map(p => p.terminal).filter(Boolean));
+  const families = new Map();
+  for (const k of terminals()) {
+    if (!k.parent || k.state !== "live" || inPane.has(k.address)) continue;
+    if (!families.has(k.parent)) families.set(k.parent, []);
+    families.get(k.parent).push(k);
+  }
+  const tree = (parent, lead) => (families.get(parent) ?? []).flatMap((k, i, all) => {
+    const last = i === all.length - 1;
+    return [{ k, status: plain(k.status), lines: [...lead, last ? "└" : "├"] },
+      ...tree(k.address, [...lead, last ? " " : "│"])];
+  });
+  return tab => ps.filter(p => p.tab === tab && p.terminal).flatMap(p => tree(p.terminal, []));
+}
+// Peek at a helper in a rounded dialog of the terminal's color: the bar and the terminal sit
+// 6px inside the frame, so the terminal's square corners stay clear of the round ones.
+function peek(terminal) {
+  openOverlay({ kind: "dialog", width: 0.8, height: 0.8, layout: {
+    type: "column", padding: 6, background: "background",
+    children: [
+      { type: "block", size: { px: 40 }, content: { mod: "lilypad-side", props: { part: "peek", terminal } } },
+      { type: "block", content: { terminal } },
+    ],
+  } });
+}
+
+// Where a kept helper goes: a space on its machine (terminal.keep refuses another's), the shown
+// one if it is there, else its nearest ancestor's, else the first.
+function keepSpace(terminal, parent) {
+  const machine = terminal?.includes("/") ? terminal.split("/")[0] : null;
+  const all = spaces();
+  const shown = all.find(s => s.active) ?? all[0];
+  if ((shown?.machine ?? null) === machine) return shown;
+  const there = all.filter(s => (s.machine ?? null) === machine);
+  if (there.length < 2) return there[0];
+  const ps = panes(), ks = terminals(), seen = new Set();
+  while (parent && !seen.has(parent)) {
+    seen.add(parent);
+    const tab = ps.find(p => p.terminal === parent)?.tab;
+    const space = there.find(s => (s.tabs ?? []).some(c => c.id === tab));
+    if (space) return space;
+    parent = ks.find(k => k.address === parent)?.parent;
+  }
+  return there[0];
+}
+
+const tabState = (tab, helpers) =>
+  mostUrgent([tab.status, ...helpers.map(h => h.status === "done" ? "idle" : h.status)]);
+
 export default class LilypadSide extends View {
   init(_p, cx) {
     this.part = props()?.part ?? "list";
     this.git = new Git();
     this.firstSeen = new Map(); // tab -> when this window first showed it
     this.open = new Set(JSON.parse(localStorage.getItem("open") ?? "[]")); // tabs showing their panes
+    this.folded = new Set(JSON.parse(localStorage.getItem("helpers.folded") ?? "[]")); // tabs hiding their helpers
+    this.picked = shared("lilypad.pick"); // the last folder request the footer took (shared is kept)
     if (checking() || this.part !== "list") return;
     learnLanguage(cx);
     // The ages read in minutes: a look each half minute keeps them honest.
@@ -134,7 +201,7 @@ export default class LilypadSide extends View {
       .child(svg(ICON(icon)).size(16).flex_none().text_color(off ? t.dim : t.muted))
       .child(div().flex_1().min_w(0).truncate().child(label));
     return v_flex().size_full().p(4)
-      .child(item("lilypad-open-here", "folder", say.folderHere(), openFolder, false))
+      .child(item("lilypad-open-here", "folder", say.folderHere(), () => setShared("lilypad.pick", Date.now()), false))
       .child(div().h(1).flex_none().mx(6).my(4).bg(t.border))
       .children(others().map(m => item(`lilypad-open-${m.name}`, "server",
         ready(m) ? say.spaceOn(m.name) : `${m.name} · ${m.layout === "loading" ? say.connecting() : say.away()}`,
@@ -142,11 +209,15 @@ export default class LilypadSide extends View {
   }
 
   foot(t) {
+    const pick = shared("lilypad.pick");
+    if (pick && pick !== this.picked && !checking()) { this.picked = pick; openFolder(); }
+    const helpersOf = helpersByTab(panes());
+    const stateOf = c => tabState(c, helpersOf(c.id));
     const all = spaces().flatMap(s => s.tabs ?? []);
-    const waiting = all.filter(c => c.status === "blocked").length;
-    const working = all.filter(c => c.status === "working").length;
+    const waiting = all.filter(c => stateOf(c) === "blocked").length;
+    const working = all.filter(c => stateOf(c) === "working").length;
     const jump = status => {
-      for (const s of spaces()) for (const c of s.tabs ?? []) if (c.status === status) {
+      for (const s of spaces()) for (const c of s.tabs ?? []) if (stateOf(c) === status) {
         run("space.select", { id: s.id }); run("tab.select", { id: c.id }); return;
       }
     };
@@ -165,7 +236,7 @@ export default class LilypadSide extends View {
   }
 
   // One session row's facts, from its panes and their agents.
-  session(space, tab, ps, byPane, now) {
+  session(space, tab, ps, byPane, helpersOf, now) {
     const mine = ps.filter(p => p.tab === tab.id);
     const lead = [...mine].sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0))[0];
     const agent = lead && byPane.get(lead.pane);
@@ -188,7 +259,8 @@ export default class LilypadSide extends View {
     }
     if (!this.firstSeen.has(tab.id)) this.firstSeen.set(tab.id, now);
     const since = tab.changed_at ?? agent?.since ?? this.firstSeen.get(tab.id);
-    return { tab, space, mine, lead, program, cwd, name, sub, subTone, since };
+    const helpers = helpersOf(tab.id);
+    return { tab, space, mine, lead, program, cwd, name, sub, subTone, since, helpers, state: tabState(tab, helpers) };
   }
 
   mark(t, status, attention) {
@@ -211,15 +283,22 @@ export default class LilypadSide extends View {
     cx.notify();
   }
 
+  toggleHelpers(id, cx) {
+    if (this.folded.has(id)) this.folded.delete(id); else this.folded.add(id);
+    if (!checking()) localStorage.setItem("helpers.folded", JSON.stringify([...this.folded]));
+    cx.notify();
+  }
+
   row(t, dark, s, now) {
     const { tab, space } = s;
     const shown = space.active && tab.active;
-    const attention = tab.status === "blocked" || tab.status === "done";
+    const attention = s.state === "blocked" || s.state === "done";
     const select = () => {
       if (!space.active) run("space.select", { id: space.id });
       run("tab.select", { id: tab.id });
     };
     const open = this.open.has(tab.id) && s.mine.length > 1;
+    const folded = this.folded.has(tab.id);
     const head = h_flex().w_full().min_w(0).h(20).gap(8).items_center()
       .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.foreground)
         .when(attention, el => el.font_semibold()).child(s.name))
@@ -229,9 +308,10 @@ export default class LilypadSide extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); this.toggleOpen(tab.id, cx); })
         .child(String(s.mine.length))
         .child(svg(ICON(open ? "chevron-down" : "chevron-right")).size(11))))
+      .when(s.helpers.length > 0, el => el.child(this.helperChip(t, tab.id, s.helpers, folded)))
       .child(div().flex_1())
       .child(div().flex_none().text_size(12.5).text_color(t.dim).child(say.ago(now - s.since)))
-      .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, tab.status, attention)));
+      .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, s.state, attention)));
     const card = h_flex().id(`lilypad-tab-${tab.id}`).w_full().h(49).flex_none().pl(12).pr(10).gap(9).items_center()
       .rounded(8).border_1()
       .border_color(shown ? (dark ? "#4a4c59" : t.border) : "#00000000")
@@ -247,8 +327,56 @@ export default class LilypadSide extends View {
       .child(v_flex().flex_1().min_w(0).gap(0)
         .child(head)
         .child(div().h(18).min_w(0).truncate().text_size(12).text_color(t[s.subTone]).child(s.sub || " ")));
-    if (!open) return [card];
-    return [card, ...s.mine.map(p => this.paneRow(t, p, select, space.machine))];
+    // Folded, a helper that needs you still shows.
+    const helpers = folded ? s.helpers.filter(h => h.status === "blocked") : s.helpers;
+    return [card, ...helpers.map(h => this.helperRow(t, h, now)),
+      ...(open ? s.mine.map(p => this.paneRow(t, p, select, space.machine)) : [])];
+  }
+
+  // The helpers' count on the session row: their glyph and number, tinted by the most urgent
+  // while folded. A click folds or unfolds them.
+  helperChip(t, id, helpers, folded) {
+    const top = mostUrgent(helpers.map(h => h.status));
+    const ink = folded && top === "blocked" ? t.blocked : t.dim;
+    return h_flex().id(`lilypad-helpers-${id}`).flex_none().h(18).px(3).gap(3).items_center().rounded(4)
+      .text_size(12.5).text_color(ink).cursor_pointer().hover(st => st.text_color(t.foreground))
+      .tooltip(folded ? say.showHelpers() : say.hideHelpers())
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleHelpers(id, cx); })
+      .when(folded && top === "working", el => el.child(svg(ICON("spinner")).size(11).spin(1000)))
+      .when(!(folded && top === "working"), el => el.child(svg(ICON("helpers")).size(12)))
+      .child(String(helpers.length));
+  }
+
+  // A helper under its session: a branch line from the agent's icon, the helper's own icon,
+  // its name, what it says, how long since its state changed, and its state. A click peeks
+  // at it over the shown tab.
+  helperRow(t, { k, status, lines }, now) {
+    const name = k.name || k.template || k.program?.name || k.address;
+    const words = said(k.title);
+    const since = k.status_ms ?? k.created_ms ?? now;
+    const icon = k.program?.icon
+      ? (k.program.tint ? svg(k.program.icon).size(15).flex_none().text_color(t.muted) : image(k.program.icon).size(15).flex_none())
+      : svg(ICON("term")).size(15).flex_none().text_color(t.dim);
+    // Each level: a column whose left edge carries the line, under the icon above it.
+    // The line comes down from the row above (8px into it); "├" carries it on to the next row.
+    const guide = (line, i) => {
+      if (i < lines.length - 1) return div().self_start().flex_none().w(26).mt(-8).h(38)
+        .when(line === "│", el => el.border_l(1.5).border_color(t.border));
+      return v_flex().self_start().flex_none().w(13).mt(-8).h(38)
+        .child(div().h(23).flex_none().border_l(1.5).border_b(1.5).rounded_bl(7).border_color(t.border))
+        .when(line === "├", el => el.child(div().flex_1().border_l(1.5).border_color(t.border)));
+    };
+    return h_flex().id(`lilypad-helper-${k.address}`).w_full().h(30).flex_none().pl(20).pr(10).items_center().rounded(7)
+      .cursor_pointer().hover(st => st.bg(t.hover)).tooltip(k.address)
+      .on_click(() => peek(k.address))
+      .children(lines.map(guide))
+      .child(div().w(6).flex_none())
+      .child(icon)
+      .child(div().ml(8).flex_none().max_w(150).truncate().text_size(12.5).text_color(t.muted).child(name))
+      .child(div().ml(8).flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(words && words !== name ? words : ""))
+      .child(div().ml(8).flex_none().text_size(12).text_color(t.dim).child(say.ago(now - since)))
+      .child(h_flex().w(18).ml(9).flex_none().justify_center().child(this.mark(t, status, status === "done")));
   }
 
   paneRow(t, p, select, machine) {
@@ -258,6 +386,39 @@ export default class LilypadSide extends View {
       .on_click(() => { select(); run("pane.focus", { pane: p.pane }); })
       .child(div().flex_1().min_w(0).truncate().child(name))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, p.status, false)));
+  }
+
+  // The bar over a peeked helper: its icon, name and folder, what it says, its state, then
+  // keep (a tab of its own; go to its pane if it has one) and close.
+  peekBar(t) {
+    const { terminal, overlay } = props() ?? {};
+    // The dialog's id, when Herdr passes it to the bar; else the top dialog, which this one is.
+    const close = () => overlay ? closeOverlay(overlay) : run("overlay.close");
+    const k = terminals().find(x => x.address === terminal);
+    const machine = terminal?.includes("/") ? terminal.split("/")[0] : null;
+    const home = panes().some(p => p.terminal === terminal);
+    const status = plain(k?.status);
+    const name = k ? k.name || k.template || k.program?.name || k.address : terminal;
+    const words = said(k?.title);
+    const icon = k?.program?.icon
+      ? (k.program.tint ? svg(k.program.icon).size(17).flex_none().text_color(t.muted) : image(k.program.icon).size(17).flex_none())
+      : svg(ICON("term")).size(18).flex_none().text_color(t.dim);
+    const keep = () => {
+      const space = home ? null : keepSpace(terminal, k?.parent);
+      if (space && !space.active) run("space.select", { id: space.id });
+      run(home ? "pane.focus" : "terminal.keep", { terminal });
+      close();
+    };
+    return h_flex().size_full().pl(10).pr(2).gap(10).items_center()
+      .child(icon)
+      .child(div().flex_none().max_w(260).truncate().text_size(14).font_semibold().text_color(t.foreground).child(name))
+      .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.dim).child(tilde(k?.cwd, machine)))
+      .when(Boolean(words) && words !== name, el => el.child(div().flex_none().max_w(320).h(26).px(12).flex().items_center().rounded(13)
+        .bg(t.hover).text_size(13).text_color(t.muted).child(div().truncate().child(words))))
+      .child(div().flex_1())
+      .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, status, status === "done")))
+      .child(this.button(t, "lilypad-peek-keep", "keep", home ? say.goTo() : say.keep(), keep, 16))
+      .child(this.button(t, "lilypad-peek-close", "close", say.close(), close, 16));
   }
 
   // A space on another machine carries its name, as Kero marks a host's projects;
@@ -285,9 +446,10 @@ export default class LilypadSide extends View {
       .when(go, el => el.child(svg(ICON("plus")).size(15).flex_none().text_color(t.dim)));
   }
 
-  heading(t, space, rows, first) {
+  heading(t, space, sessions, first) {
     const name = space.name === "~" ? say.home : space.name;
-    const waiting = (space.tabs ?? []).filter(c => c.status === "blocked").length;
+    const rows = sessions.length;
+    const waiting = sessions.filter(s => s.state === "blocked").length;
     return h_flex().id(`lilypad-space-${space.id}`).h(25).flex_none().px(12).mt(first ? 0 : 20).mb(4).gap(8).items_center()
       .text_size(13).cursor_default()
       .on_mouse_down("right", (_e, cx) => {
@@ -307,14 +469,15 @@ export default class LilypadSide extends View {
     const sp = spaces();
     const ps = panes();
     const byPane = new Map(agents().map(a => [a.pane, a]));
+    const helpersOf = helpersByTab(ps);
     const now = Date.now();
     const children = [];
     const places = [];
     sp.forEach((space, i) => {
       const tabs = (space.tabs ?? []).filter(c => !c.settled || c.active);
-      const sessions = tabs.map(tab => this.session(space, tab, ps, byPane, now));
+      const sessions = tabs.map(tab => this.session(space, tab, ps, byPane, helpersOf, now));
       for (const s of sessions) places.push({ machine: space.machine, cwd: s.cwd });
-      children.push(this.heading(t, space, tabs.length, i === 0));
+      children.push(this.heading(t, space, sessions, i === 0));
       for (const s of sessions) children.push(...this.row(t, dark, s, now));
     });
     const used = new Set(sp.map(s => s.machine));
@@ -336,6 +499,7 @@ export default class LilypadSide extends View {
       case "bar": return this.bar(t);
       case "foot": return this.foot(t);
       case "open": return this.menu(t);
+      case "peek": return this.peekBar(t);
       default: return this.list(t, cx);
     }
   }
