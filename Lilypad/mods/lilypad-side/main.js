@@ -1,11 +1,13 @@
 // Lilypad's sidebar, drawn after Kero's: each space is a project heading, each of its
 // tabs a session row (what runs there, what it says or where it is, how long ago,
-// its state). Parts by props().part: "top" (window buttons, sidebar toggle, new
-// tab), "list", "foot" (open folder, search, settings, counts) and "bar" (the strip
-// over the panes, which takes the toggle when the sidebar is hidden).
+// its state); after them, a row for each other machine that has no space yet.
+// Parts by props().part: "top" (window buttons, sidebar toggle, new tab), "list",
+// "foot" (open, search, settings, counts), "bar" (the strip over the panes, which
+// takes the toggle when the sidebar is hidden) and "open" (the open button's menu,
+// a popup: a folder here, or a space on another machine).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, checking, layout, machines, openOverlay, panes, pickFolder, props, run, settings, spaces, theme, window } from "herdr";
+import { agents, checking, closeOverlay, layout, machines, openOverlay, panes, pickFolder, props, run, settings, spaces, theme, window } from "herdr";
 import { Git } from "./git.js";
 import { base, learnHomes, learnLanguage, tilde, zh } from "./places.js";
 
@@ -24,7 +26,29 @@ const say = {
   needs: n => zh() ? `${n} 个需要你` : `${n} need${n === 1 ? "s" : ""} you`,
   files: n => zh() ? `${n} 个文件` : `${n} file${n === 1 ? "" : "s"}`,
   home: "Home",
+  hideSidebar: () => zh() ? "隐藏侧栏" : "Hide sidebar",
+  showSidebar: () => zh() ? "显示侧栏" : "Show sidebar",
+  newTab: () => zh() ? "新建标签页" : "New tab",
+  open: () => zh() ? "打开" : "Open",
+  openFolder: () => zh() ? "打开文件夹" : "Open folder",
+  folderHere: () => zh() ? "本机文件夹…" : "Folder on this computer…",
+  spaceOn: m => zh() ? `在 ${m} 的家目录新建空间` : `New space in ${m}'s home`,
+  search: () => zh() ? "搜索" : "Search",
+  settings: () => zh() ? "设置" : "Settings",
+  noSpaces: () => zh() ? "还没有空间" : "No spaces yet",
+  connecting: () => zh() ? "连接中…" : "Connecting…",
+  away: () => zh() ? "连不上" : "Not reachable",
 };
+
+// Another machine's name, the state of its line, and whether a space can start there.
+const others = () => machines().filter(m => m.name);
+const ready = m => m.layout === "ready";
+
+// A folder on this computer, as a space here even when the shown space is elsewhere.
+async function openFolder() {
+  const folder = await pickFolder({ prompt: say.open() });
+  if (folder) run("space.new", { folder, machine: "" });
+}
 
 const findNode = (node, id) => {
   if (node?.id === id) return node;
@@ -68,15 +92,15 @@ export default class LilypadSide extends View {
     return h_flex().id(id).size(28).flex_none().items_center().justify_center().rounded(7)
       .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
       .tooltip(label).accessibility_label(label)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.anchor = e; })
       .on_click((_e, cx) => { cx.stop_propagation(); action(); })
       .child(svg(ICON(icon)).size(size));
   }
 
   top(t) {
     return h_flex().size_full().pl(84).pr(12).gap(2).items_center().justify_end()
-      .child(this.button(t, "lilypad-sidebar", "sidebar-left", "Hide sidebar", toggleSidebar, 17))
-      .child(this.button(t, "lilypad-new", "plus", "New tab", () => run("tab.new"), 17));
+      .child(this.button(t, "lilypad-sidebar", "sidebar-left", say.hideSidebar(), toggleSidebar, 17))
+      .child(this.button(t, "lilypad-new", "plus", say.newTab(), () => run("tab.new"), 17));
   }
 
   // The strip over the panes: 8px of desk, or, with the sidebar hidden, the buttons
@@ -84,13 +108,37 @@ export default class LilypadSide extends View {
   bar(t) {
     if (!findNode(layout(), "sidebar")?.hidden) return div().size_full();
     return h_flex().size_full().pl(84).pt(16).gap(2).items_start()
-      .child(this.button(t, "lilypad-sidebar", "sidebar-left", "Show sidebar", toggleSidebar, 17))
-      .child(this.button(t, "lilypad-new", "plus", "New tab", () => run("tab.new"), 17));
+      .child(this.button(t, "lilypad-sidebar", "sidebar-left", say.showSidebar(), toggleSidebar, 17))
+      .child(this.button(t, "lilypad-new", "plus", say.newTab(), () => run("tab.new"), 17));
   }
 
-  async openFolder() {
-    const folder = await pickFolder({ prompt: "Open" });
-    if (folder) run("space.new", { folder });
+  // The open button: with no other machine, the folder picker at once; else a menu.
+  openMenu() {
+    const n = others().length;
+    if (!n) return openFolder();
+    // Over the button, which sits at the window's foot: the pointer's place would run off it.
+    const height = 8 + 32 * (n + 1) + 9;
+    const e = this.anchor;
+    const at = e?.local_position
+      ? { x: e.position.x - e.local_position.x, y: Math.max(8, e.position.y - e.local_position.y - height - 6) }
+      : "pointer";
+    openOverlay({ mod: "lilypad-side", kind: "popup", width: 264, height, at, props: { part: "open" } });
+  }
+
+  menu(t) {
+    const overlay = props()?.overlay;
+    const item = (id, icon, label, action, off) => h_flex().id(id).h(32).flex_none().px(10).gap(10).items_center()
+      .rounded(6).text_size(13).text_color(off ? t.dim : t.foreground)
+      .when(!off, el => el.cursor_pointer().hover(s => s.bg(t.hover))
+        .on_click(() => { closeOverlay(overlay); action(); }))
+      .child(svg(ICON(icon)).size(16).flex_none().text_color(off ? t.dim : t.muted))
+      .child(div().flex_1().min_w(0).truncate().child(label));
+    return v_flex().size_full().p(4)
+      .child(item("lilypad-open-here", "folder", say.folderHere(), openFolder, false))
+      .child(div().h(1).flex_none().mx(6).my(4).bg(t.border))
+      .children(others().map(m => item(`lilypad-open-${m.name}`, "server",
+        ready(m) ? say.spaceOn(m.name) : `${m.name} · ${m.layout === "loading" ? say.connecting() : say.away()}`,
+        () => run("space.new", { machine: m.name }), !ready(m))));
   }
 
   foot(t) {
@@ -108,9 +156,9 @@ export default class LilypadSide extends View {
       .child(div().text_size(13).font_semibold().child(String(n)));
     return h_flex().size_full().pl(12).pr(14).items_center().justify_between()
       .child(h_flex().gap(2).items_center()
-        .child(this.button(t, "lilypad-open", "folder", "Open folder", () => this.openFolder(), 18))
-        .child(this.button(t, "lilypad-search", "search", "Search", () => run("app.palette"), 18))
-        .child(this.button(t, "lilypad-settings", "gear", "Settings", () => run("app.settings"), 18)))
+        .child(this.button(t, "lilypad-open", "folder", others().length ? say.open() : say.openFolder(), () => this.openMenu(), 18))
+        .child(this.button(t, "lilypad-search", "search", say.search(), () => run("app.palette"), 18))
+        .child(this.button(t, "lilypad-settings", "gear", say.settings(), () => run("app.settings"), 18)))
       .child(h_flex().gap(4).items_center()
         .when(waiting > 0, el => el.child(count("lilypad-waiting", "target", waiting, t.blocked, false, "blocked")))
         .when(working > 0, el => el.child(count("lilypad-working", "spinner", working, t.muted, true, "working"))));
@@ -214,13 +262,27 @@ export default class LilypadSide extends View {
 
   // A space on another machine carries its name, as Kero marks a host's projects;
   // grey while that machine can't be reached.
-  badge(t, machine) {
+  badge(t, machine, key) {
     const away = machines().find(m => m.name === machine)?.layout === "unavailable";
     const ink = away ? t.dim : t.blocked;
-    return div().id(`lilypad-machine-${machine}`).flex_none().h(19).px(6).flex().items_center().rounded(5)
+    return div().id(`lilypad-machine-${key}`).flex_none().h(19).px(6).flex().items_center().rounded(5)
       .bg(ink + "26").text_size(12).font_semibold().text_color(ink)
-      .tooltip(away ? `${machine}: ${zh() ? "连不上" : "not reachable"}` : machine)
+      .tooltip(away ? `${machine}: ${say.away()}` : machine)
       .child(machine);
+  }
+
+  // Another machine with no space yet: its name, and a click starts one in its home.
+  spare(t, m, first) {
+    const go = ready(m);
+    const note = go ? say.noSpaces() : m.layout === "loading" ? say.connecting() : say.away();
+    return h_flex().id(`lilypad-spare-${m.name}`).h(28).flex_none().px(12).mt(first ? 0 : 18).gap(8).items_center()
+      .rounded(7).text_size(13).cursor_default()
+      .when(go, el => el.cursor_pointer().hover(s => s.bg(t.hover)).tooltip(say.spaceOn(m.name))
+        .on_click(() => run("space.new", { machine: m.name })))
+      .child(this.badge(t, m.name, `spare-${m.name}`))
+      .child(div().min_w(0).truncate().text_color(t.dim).child(note))
+      .child(div().flex_1())
+      .when(go, el => el.child(svg(ICON("plus")).size(15).flex_none().text_color(t.dim)));
   }
 
   heading(t, space, rows, first) {
@@ -234,7 +296,7 @@ export default class LilypadSide extends View {
       })
       .on_click(e => { if (e.click_count === 2) run("space.rename", { id: space.id }); })
       .child(div().min_w(0).truncate().font_semibold().text_color(t.muted).child(name))
-      .when(Boolean(space.machine), el => el.child(this.badge(t, space.machine)))
+      .when(Boolean(space.machine), el => el.child(this.badge(t, space.machine, space.id)))
       .child(div().flex_none().text_color(t.dim).child(String(rows)))
       .child(div().flex_1())
       .when(waiting > 0, el => el.child(div().flex_none().font_semibold().text_color(t.blocked).child(say.needs(waiting))));
@@ -255,6 +317,9 @@ export default class LilypadSide extends View {
       children.push(this.heading(t, space, tabs.length, i === 0));
       for (const s of sessions) children.push(...this.row(t, dark, s, now));
     });
+    const used = new Set(sp.map(s => s.machine));
+    others().filter(m => !used.has(m.name))
+      .forEach((m, i) => children.push(this.spare(t, m, sp.length === 0 && i === 0)));
     if (!checking()) {
       this.git.want(places, cx);
       learnHomes([...new Set(sp.map(s => s.machine).filter(Boolean))], cx);
@@ -270,6 +335,7 @@ export default class LilypadSide extends View {
       case "top": return this.top(t);
       case "bar": return this.bar(t);
       case "foot": return this.foot(t);
+      case "open": return this.menu(t);
       default: return this.list(t, cx);
     }
   }

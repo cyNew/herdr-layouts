@@ -36,7 +36,7 @@ export default class LilypadPanel extends View {
       .child(div().flex_1())
       .child(h_flex().id("lilypad-panel-hide").size(28).flex_none().items_center().justify_center().rounded(7)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-        .tooltip("Hide changes and files").on_click(() => run("layout.hide", { id: "panel" }))
+        .tooltip(zh() ? "隐藏改动和文件" : "Hide changes and files").on_click(() => run("layout.hide", { id: "panel" }))
         .child(svg(ICON("panel-right")).size(17)));
   }
 }

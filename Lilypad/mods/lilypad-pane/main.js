@@ -6,6 +6,8 @@ import { h_flex } from "gpui-base";
 import { agents, home, layout, panes, props, run, shared, spaces, theme } from "herdr";
 
 const ICON = name => `mods/lilypad-side/icons/${name}.svg`;
+// Words follow the language the sidebar learned (shared "lilypad.lang").
+const zh = () => shared("lilypad.lang") === "zh";
 
 // A pane on another machine has a "machine/" id; its home is the one the sidebar
 // learned there (shared "lilypad.homes").
@@ -94,12 +96,12 @@ export default class LilypadPane extends View {
       .when(Boolean(words), el => el.child(div().flex_none().max_w(260).h(26).px(12).flex().items_center().rounded(13)
         .bg(t.hover).text_size(13).text_color(t.muted).child(div().truncate().child(words))))
       .child(div().flex_1())
-      .when(p.zoomed, el => el.child(this.button(t, `lilypad-unzoom-${pane}`, "collapse", "Show all panes", () => run("pane.zoom", { pane }))))
+      .when(p.zoomed, el => el.child(this.button(t, `lilypad-unzoom-${pane}`, "collapse", zh() ? "显示全部窗格" : "Show all panes", () => run("pane.zoom", { pane }))))
       .when(tools && !p.zoomed, el => el
-        .child(this.button(t, `lilypad-split-r-${pane}`, "split-right", "Split right", () => run("pane.split", { direction: "right", pane })))
-        .child(this.button(t, `lilypad-split-d-${pane}`, "split-down", "Split down", () => run("pane.split", { direction: "down", pane })))
-        .child(this.button(t, `lilypad-zoom-${pane}`, "expand", "Zoom pane", () => run("pane.zoom", { pane })))
-        .child(this.button(t, `lilypad-close-${pane}`, "close", "Close pane", () => run("pane.close", { pane }))))
-      .when(toggle, el => el.child(this.button(t, `lilypad-panel-${pane}`, "panel-right", "Show changes and files", () => run("layout.show", { id: "panel" }))));
+        .child(this.button(t, `lilypad-split-r-${pane}`, "split-right", zh() ? "向右拆分" : "Split right", () => run("pane.split", { direction: "right", pane })))
+        .child(this.button(t, `lilypad-split-d-${pane}`, "split-down", zh() ? "向下拆分" : "Split down", () => run("pane.split", { direction: "down", pane })))
+        .child(this.button(t, `lilypad-zoom-${pane}`, "expand", zh() ? "放大窗格" : "Zoom pane", () => run("pane.zoom", { pane })))
+        .child(this.button(t, `lilypad-close-${pane}`, "close", zh() ? "关闭窗格" : "Close pane", () => run("pane.close", { pane }))))
+      .when(toggle, el => el.child(this.button(t, `lilypad-panel-${pane}`, "panel-right", zh() ? "显示改动和文件" : "Show changes and files", () => run("layout.show", { id: "panel" }))));
   }
 }
