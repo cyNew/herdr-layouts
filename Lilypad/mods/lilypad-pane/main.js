@@ -3,16 +3,21 @@
 // close on the focused one. The right-panel toggle sits at the end.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, home, layout, panes, props, run, spaces, theme } from "herdr";
+import { agents, home, layout, panes, props, run, shared, spaces, theme } from "herdr";
 
 const ICON = name => `mods/lilypad-side/icons/${name}.svg`;
 
-const tilde = path => {
+// A pane on another machine has a "machine/" id; its home is the one the sidebar
+// learned there (shared "lilypad.homes").
+const machineOf = pane => pane?.includes("/") ? pane.split("/")[0] : null;
+const homeOf = machine => machine ? shared("lilypad.homes")?.[machine] ?? null : home();
+const tilde = (path, machine) => {
   if (!path) return "";
-  const h = home();
+  const h = homeOf(machine);
+  if (!h) return path;
   return path === h ? "~" : path.startsWith(h + "/") ? "~" + path.slice(h.length) : path;
 };
-const base = path => path === home() ? "~" : (path ?? "").replace(/\/+$/, "").split("/").pop() || path;
+const base = (path, machine) => !path ? "" : path === homeOf(machine) ? "~" : path.replace(/\/+$/, "").split("/").pop() || path;
 // What an agent says in its title, without the spinner glyphs some put in front;
 // a bare terminal address ("t6d") says nothing.
 const said = s => {
@@ -64,8 +69,9 @@ export default class LilypadPane extends View {
     const program = p.program;
     // Alone, the pane stands for its tab and shows the session's name, as the sidebar
     // does; beside others, it shows what runs in it.
-    const session = tab?.named ? tab.name : p.name || (program && !program.shell ? program.name : base(p.cwd));
-    const name = (alone ? session : p.name || program?.name) || base(p.cwd) || p.title || "terminal";
+    const machine = machineOf(pane);
+    const session = tab?.named ? tab.name : p.name || (program && !program.shell ? program.name : base(p.cwd, machine));
+    const name = (alone ? session : p.name || program?.name) || base(p.cwd, machine) || p.title || "terminal";
     const agent = agents().find(a => a.pane === pane);
     const words = agent && p.status && p.status !== "idle" ? said(agent.title) : "";
     const panelHidden = Boolean(findNode(layout(), "panel")?.hidden);
@@ -73,8 +79,8 @@ export default class LilypadPane extends View {
     const tools = !alone && (p.focused || this.hovered);
     const lead = p.status === "working" ? svg(ICON("spinner")).size(16).flex_none().text_color(t.working).spin(1000)
       : p.status === "blocked" ? svg(ICON("target")).size(16).flex_none().text_color(t.blocked)
-      : program?.agent && program.icon ? (program.tint ? svg(program.icon).size(15).flex_none().text_color(t.muted) : image(program.icon).size(15).flex_none())
-      : svg(ICON("term")).size(16).flex_none().text_color(t.dim);
+      : program?.agent && program.icon ? (program.tint ? svg(program.icon).size(17).flex_none().text_color(t.muted) : image(program.icon).size(17).flex_none())
+      : svg(ICON("term")).size(18).flex_none().text_color(t.dim);
     return h_flex().id(`lilypad-pane-${pane}`).size_full().pl(15).pr(10).gap(10).items_center()
       .when(!p.program_background, el => el.bg(t.background))
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
@@ -82,7 +88,7 @@ export default class LilypadPane extends View {
       .when(!alone, el => el.child(lead))
       .child(div().flex_none().max_w(280).truncate().text_size(14).font_semibold()
         .text_color(alone || p.focused ? t.foreground : t.muted).child(name))
-      .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.dim).child(tilde(p.cwd)))
+      .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.dim).child(tilde(p.cwd, machine)))
       .when(!alone && Boolean(p.branch), el => el.child(h_flex().flex_none().max_w(160).gap(4).items_center().text_size(13).text_color(t.dim)
         .child(svg(ICON("branch")).size(14).flex_none()).child(div().truncate().child(p.branch))))
       .when(Boolean(words), el => el.child(div().flex_none().max_w(260).h(26).px(12).flex().items_center().rounded(13)

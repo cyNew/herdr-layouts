@@ -5,12 +5,12 @@
 // over the panes, which takes the toggle when the sidebar is hidden).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, checking, exec, home, layout, openOverlay, panes, pickFolder, props, run, settings, setShared, shared, spaces, theme, window } from "herdr";
+import { agents, checking, layout, machines, openOverlay, panes, pickFolder, props, run, settings, spaces, theme, window } from "herdr";
 import { Git } from "./git.js";
+import { base, learnHomes, learnLanguage, tilde, zh } from "./places.js";
 
 const ICON = name => `mods/lilypad-side/icons/${name}.svg`;
-// Words follow the system's language, as Kero's do: Chinese or English.
-const zh = () => shared("lilypad.lang") === "zh";
+// Words follow the system's language, as Kero's do: Chinese or English (places.js).
 const say = {
   ago: ms => {
     const m = Math.floor(Math.max(0, ms) / 60000);
@@ -44,13 +44,6 @@ export function toggleSidebar() {
   run("layout.resize", { id: "work-top", px: hidden ? 8 : 52 });
 }
 
-const tilde = path => {
-  if (!path) return "";
-  const h = home();
-  return path === h ? "~" : path.startsWith(h + "/") ? "~" + path.slice(h.length) : path;
-};
-const base = path => path === home() ? "~" : path.replace(/\/+$/, "").split("/").pop() || path;
-// What an agent says in its title, without the spinner glyphs some put in front.
 // What an agent says in its title, without the spinner glyphs some put in front;
 // a bare terminal address ("t6d") says nothing.
 const said = s => {
@@ -66,13 +59,7 @@ export default class LilypadSide extends View {
     this.firstSeen = new Map(); // tab -> when this window first showed it
     this.open = new Set(JSON.parse(localStorage.getItem("open") ?? "[]")); // tabs showing their panes
     if (checking() || this.part !== "list") return;
-    cx.spawn(async () => {
-      const lang = window()?.platform === "macos"
-        ? await exec("defaults", ["read", "-g", "AppleLanguages"]).catch(() => null) : null;
-      const first = lang?.stdout?.match(/"?([A-Za-z-]+)"?/g)?.find(w => /[a-z]/i.test(w))?.replace(/"/g, "") ?? "";
-      const value = /^zh/i.test(first) ? "zh" : "en";
-      if (shared("lilypad.lang") !== value) setShared("lilypad.lang", value);
-    });
+    learnLanguage(cx);
     // The ages read in minutes: a look each half minute keeps them honest.
     cx.timer.every(30000, cx => { if (window()?.visible) cx.notify(); });
   }
@@ -140,7 +127,7 @@ export default class LilypadSide extends View {
     if (!tab.named) {
       if (lead?.name) name = lead.name;
       else if (program && !program.shell) name = program.name;
-      else if (cwd) name = base(cwd);
+      else if (cwd) name = base(cwd, space.machine);
     }
     let sub = null, subTone = "dim";
     const words = agent ? said(agent.title) : "";
@@ -149,7 +136,7 @@ export default class LilypadSide extends View {
     } else {
       const g = this.git.get(space.machine, cwd);
       if (g) sub = g.files ? `${g.branch} · ${say.files(g.files)} +${g.added} −${g.removed}` : g.branch;
-      else sub = tilde(cwd);
+      else sub = tilde(cwd, space.machine);
     }
     if (!this.firstSeen.has(tab.id)) this.firstSeen.set(tab.id, now);
     const since = tab.changed_at ?? agent?.since ?? this.firstSeen.get(tab.id);
@@ -164,10 +151,10 @@ export default class LilypadSide extends View {
 
   rowIcon(t, program) {
     if (program?.agent && program.icon) {
-      return program.tint ? svg(program.icon).size(15).flex_none().text_color(t.muted)
-        : image(program.icon).size(15).flex_none();
+      return program.tint ? svg(program.icon).size(17).flex_none().text_color(t.muted)
+        : image(program.icon).size(17).flex_none();
     }
-    return svg(ICON("term")).size(16).flex_none().text_color(t.dim);
+    return svg(ICON("term")).size(18).flex_none().text_color(t.dim);
   }
 
   toggleOpen(id, cx) {
@@ -197,7 +184,7 @@ export default class LilypadSide extends View {
       .child(div().flex_1())
       .child(div().flex_none().text_size(12.5).text_color(t.dim).child(say.ago(now - s.since)))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, tab.status, attention)));
-    const card = h_flex().id(`lilypad-tab-${tab.id}`).w_full().h(49).flex_none().pl(13).pr(10).gap(11).items_center()
+    const card = h_flex().id(`lilypad-tab-${tab.id}`).w_full().h(49).flex_none().pl(12).pr(10).gap(9).items_center()
       .rounded(8).border_1()
       .border_color(shown ? (dark ? "#4a4c59" : t.border) : "#00000000")
       .when(shown, el => el.bg(t.selected).shadow_xs())
@@ -213,16 +200,27 @@ export default class LilypadSide extends View {
         .child(head)
         .child(div().h(18).min_w(0).truncate().text_size(12).text_color(t[s.subTone]).child(s.sub || " ")));
     if (!open) return [card];
-    return [card, ...s.mine.map(p => this.paneRow(t, p, select))];
+    return [card, ...s.mine.map(p => this.paneRow(t, p, select, space.machine))];
   }
 
-  paneRow(t, p, select) {
-    const name = p.name || p.program?.name || base(p.cwd ?? "") || p.title;
+  paneRow(t, p, select, machine) {
+    const name = p.name || p.program?.name || base(p.cwd, machine) || p.title;
     return h_flex().id(`lilypad-pane-${p.pane}`).w_full().h(28).flex_none().pl(40).pr(10).gap(8).items_center().rounded(6)
       .text_size(12.5).text_color(p.focused ? t.foreground : t.muted).cursor_pointer().hover(st => st.bg(t.hover))
       .on_click(() => { select(); run("pane.focus", { pane: p.pane }); })
       .child(div().flex_1().min_w(0).truncate().child(name))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, p.status, false)));
+  }
+
+  // A space on another machine carries its name, as Kero marks a host's projects;
+  // grey while that machine can't be reached.
+  badge(t, machine) {
+    const away = machines().find(m => m.name === machine)?.layout === "unavailable";
+    const ink = away ? t.dim : t.blocked;
+    return div().id(`lilypad-machine-${machine}`).flex_none().h(19).px(6).flex().items_center().rounded(5)
+      .bg(ink + "26").text_size(12).font_semibold().text_color(ink)
+      .tooltip(away ? `${machine}: ${zh() ? "连不上" : "not reachable"}` : machine)
+      .child(machine);
   }
 
   heading(t, space, rows, first) {
@@ -236,8 +234,7 @@ export default class LilypadSide extends View {
       })
       .on_click(e => { if (e.click_count === 2) run("space.rename", { id: space.id }); })
       .child(div().min_w(0).truncate().font_semibold().text_color(t.muted).child(name))
-      .when(Boolean(space.machine), el => el.child(div().flex_none().h(19).px(6).flex().items_center().rounded(5)
-        .bg(t.blocked + "26").text_size(12).font_semibold().text_color(t.blocked).child(space.machine)))
+      .when(Boolean(space.machine), el => el.child(this.badge(t, space.machine)))
       .child(div().flex_none().text_color(t.dim).child(String(rows)))
       .child(div().flex_1())
       .when(waiting > 0, el => el.child(div().flex_none().font_semibold().text_color(t.blocked).child(say.needs(waiting))));
@@ -258,7 +255,10 @@ export default class LilypadSide extends View {
       children.push(this.heading(t, space, tabs.length, i === 0));
       for (const s of sessions) children.push(...this.row(t, dark, s, now));
     });
-    if (!checking()) this.git.want(places, cx);
+    if (!checking()) {
+      this.git.want(places, cx);
+      learnHomes([...new Set(sp.map(s => s.machine).filter(Boolean))], cx);
+    }
     return v_flex().id("lilypad-list").size_full().min_h(0).px(10).pt(12).pb(12)
       .overflow_y_scrollbar().mode?.("hover")
       .children(children);
