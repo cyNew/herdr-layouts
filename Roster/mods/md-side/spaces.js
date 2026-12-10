@@ -508,7 +508,7 @@ export class SpaceList {
       const text = a.toLowerCase();
       return text === fullName || text === label;
     };
-    // Minimal Dark: the branch always shows, as a small badge (main too); the repo only when the name hides it.
+    // The branch always shows, as a small badge (main too); the repo only when the name hides it.
     const branch = tree && same(raw) ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");

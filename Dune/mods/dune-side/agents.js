@@ -71,9 +71,8 @@ export function appTile(program, t, active = true) {
   return h_flex().size(20).flex_none().rounded(6).items_center().justify_center().bg(tint).child(glyph);
 }
 
-// Peek at a sub-agent in our own dialog instead of the built-in `terminal.peek`: Herdr's peek
-// frame rounds its border but not the square bar and terminal inside, so their corners poke out.
-// Here the content sits 6px inside the frame, clear of the curve. Bar: dune-peek (clone of peek).
+// Peek at a sub-agent in a Dune dialog: the bar and terminal sit 6px inside the rounded frame.
+// Bar: dune-peek.
 export function peek(terminal) {
   openOverlay({ kind: "dialog", width: 0.8, height: 0.8, layout: {
     type: "column", padding: 6,

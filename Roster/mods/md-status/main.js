@@ -1,4 +1,4 @@
-// Minimal Dark: a slim, muted status bar under the sheet. Real runtime facts only:
+// A slim, muted status bar under the sheet. Real runtime facts only:
 // herdr-core's state and version, other machines' connections, agent counts, the shown branch.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";

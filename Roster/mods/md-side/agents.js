@@ -200,7 +200,7 @@ export class AgentList {
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    // Minimal Dark: each agent is a card. Line 1: icon, name, status badge. Line 2: what it's doing.
+    // Each agent is a card. Line 1: icon, name, status badge. Line 2: what it's doing.
     const kind = a.status === "working" ? "working" : a.status === "blocked" ? "blocked" : a.status === "done" ? "done" : a.focused ? "active" : "idle";
     const look = {
       active: ["ACTIVE", acc()], working: ["RUNNING", t.working], blocked: ["NEEDS YOU", t.blocked],
@@ -216,7 +216,7 @@ export class AgentList {
       .bg(look[1] + "1a").border(1).border_color(look[1] + "33")
       .text_size(9).font_bold().text_color(look[1]).child(look[0]);
     const glow = a.focused;
-    // Focus: a Linear-style 1px violet line and a faint tint, with the softest shadow.
+    // Focus: a Linear-style 1px accent line and a faint tint, with the softest shadow.
     return v_flex().id(`agent-${a.address}`).mb(6).px(10).py(8).gap(5).rounded(8).flex_none().min_w(0)
       .bg(glow ? acc("0d") : FILL()).border(1).border_color(glow ? acc("59") : LINE())
       .when(glow, el => el.shadow_xs())

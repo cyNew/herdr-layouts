@@ -13,7 +13,7 @@ Left to right, top to bottom. The desk behind everything is the theme's `chrome`
   - **Top strip, 45px:** room for the window buttons and the sidebar toggle, on the desk.
   - **Sidebar card:** 8px from the window's left edge, 8px from the sheet; `background` fill, radius 8, 1px `border`. Inside, 8px padding on every side:
     - **Summary chips** (20px tall, radius 4, text 10.5 semibold): "N Needs you", "N Running", "N Done" in the status color on a 14% tint; "N agents · all idle" or "No agents reporting yet" when there is nothing to show.
-    - **Machine headings** (28px): laptop icon (this computer) or server icon (others), the name in plain capitals 10.5 semibold (no spacers between letters: their width depends on the UI font), a connection dot (done color = ready, blocked color = connecting, hollow = offline, with "Offline" / "Connecting…"), a + (new space on that machine) and a fold chevron.
+    - **Machine headings** (28px): laptop icon (this computer) or server icon (others), the name in plain capitals 10.5 semibold, a connection dot (done color = ready, blocked color = connecting, hollow = offline, with "Offline" / "Connecting…"), a + (new space on that machine) and a fold chevron.
     - **Space rows** (30px, radius 6): a 7px status dot (hollow when idle), the name at 13px, then branch · tab counts ("N" + bot icon when every tab runs an agent, else "M" + terminal icon and "K" + bot icon), × on the shown or hovered space, and a fold chevron.
     - **Agent rows** (38px min): the program's 16px icon, the terminal title at 12.5px and "program · run time" at 10.5px dim; a spinner when working, a solid "Needs you" label when blocked, a tinted "Done" label when done, nothing when idle (icon at 60%).
     - **Helper rows** (26px): terminals an agent started with `hc run`, nested under it: icon, name, address, spinner or dot.
@@ -47,13 +47,12 @@ Left to right, top to bottom. The desk behind everything is the theme's `chrome`
 
 ## Watch out
 
-- The `sidebar` column puts a 1px divider between each of its children. That is why the top strip is 45 and the bottom strip 25: with the dividers they match the tab bar (46) and status bar (26), so the card's edges line up with the sheet's. Change them together.
-- The sidebar card uses `radius` + `border`, not `corners`: with corners and an inner fill the outline broke at the curves. The `roster` block has no background of its own; a square fill would poke out of the curve.
-- Never write white overlays (`#ffffffXX`) or fixed accent colors in the mods: light mode breaks. Use `foreground` or `accent` plus alpha.
-- Don't set `font`, `ui_font`, `font_size` or `terminal_line_height` on the root: a layout's look beats the person's settings.
-- A theme picked from Herdr's theme menu is saved per layout and overrides the file's pair; `app.theme {name}` puts a half back.
-- Plain shell tabs only get a row while their program isn't the shell, and Herdr reports that a few seconds late.
-- gpui has no letter spacing. Hair spaces between capitals were tried for section titles and looked far too wide with CJK UI fonts, so titles are plain capitals.
+- The `sidebar` column has a 1px divider between each of its children: the top strip (45) and bottom strip (25) plus their dividers match the tab bar (46) and status bar (26), which keeps the card's edges on the sheet's. Change these sizes together.
+- The sidebar card draws its own `radius` and `border`; the `roster` block inside it has no background.
+- Every color in the mods comes from `theme()`: lines and hovers are `foreground` plus alpha, highlights `accent` plus alpha, so both appearances work.
+- The root sets no `font`, `ui_font`, `font_size` or `terminal_line_height`, so the person's Herdr settings apply.
+- A theme picked from Herdr's theme menu is saved per layout and overrides the file's pair; `app.theme {name}` sets one half.
+- Plain shell tabs get a row while their program isn't the shell; Herdr reports the program a few seconds late.
 - The status bar and bottom strip assume 26px; a full-screen program's footer may look tight next to them.
 
 ## Done when

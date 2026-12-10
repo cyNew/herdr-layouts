@@ -1,1 +1,4 @@
-{ "place": "none", "title": "Attention inbox" }
+{
+  "place": "none",
+  "title": "Roster attention inbox"
+}

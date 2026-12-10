@@ -412,7 +412,7 @@ export class SpaceList {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
-    // Agents live in the Agents block again (2026-12-04); set NEST_AGENTS to nest them here.
+    // Agents live in the Agents block; set NEST_AGENTS to nest them here.
     const all = collapsed || !NEST_AGENTS ? [] : agents();
     const labels = all.length ? labelsFor(all) : new Map();
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);

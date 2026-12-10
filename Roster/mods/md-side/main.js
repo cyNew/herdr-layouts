@@ -7,7 +7,7 @@ import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 const ink = (a) => theme().foreground + a, acc = (a = "") => theme().accent + a; // light/dark-safe overlays
 
-// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+// Section titles: plain uppercase.
 const caps = s => s.toUpperCase();
 
 export default class SheetSide extends View {

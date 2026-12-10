@@ -1,7 +1,7 @@
 {
   "id": "root",
   "cloned_from": {
-    "name": "minimal-dark",
+    "name": "main",
     "version": "0.1.21"
   },
   "options": {

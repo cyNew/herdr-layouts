@@ -1,4 +1,4 @@
-// Minimal Dark: the top of the right panel. "ATTENTION INBOX & DIFF": the shown space's changed files
+// The top of the right panel. "ATTENTION INBOX & DIFF": the shown space's changed files
 // with their +/- counts, then one card per agent that needs you or finished unseen (OSC 7501).
 // The diff itself is the shipped Changes panel, right under this block.
 import { View, div, image, svg } from "gpui-kit";
@@ -7,7 +7,7 @@ import { agents, checking, exec, focused, run, spaces, theme, window } from "her
 const ink = (a) => theme().foreground + a, acc = (a = "") => theme().accent + a; // light/dark-safe overlays
 
 const LINE = () => ink("0f"), FILL = () => ink("06");
-// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+// Section titles: plain uppercase.
 const caps = s => s.toUpperCase();
 const clean = s => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 

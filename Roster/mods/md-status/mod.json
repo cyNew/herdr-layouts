@@ -1,1 +1,4 @@
-{ "place": "none", "title": "Minimal Dark status bar" }
+{
+  "place": "none",
+  "title": "Roster status bar"
+}

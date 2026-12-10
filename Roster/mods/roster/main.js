@@ -31,7 +31,7 @@ function age(ms) {
 }
 
 // Icons: Nerd Font glyphs exported to SVG (mods/roster/icons, codicons + Material Design Icons),
-// so they centre by their outline instead of sitting on a text baseline.
+// centred by their outline.
 const ICON = name => `mods/roster/icons/${name}.svg`;
 
 // Branch: the git_branch symbol starship uses by default (U+F062C), as icons/branch.svg.
@@ -41,7 +41,7 @@ function branchLabel(t, branch) {
     .child(div().truncate().child(branch));
 }
 
-// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+// Section titles: plain uppercase.
 const caps = s => s.toUpperCase();
 
 // Tab and bot marks: icons/tab.svg (codicons terminal) and icons/bot.svg (MDI robot-outline).

@@ -5,7 +5,7 @@ import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
-// Section titles: plain uppercase (hair spaces between letters looked too wide in CJK UI fonts).
+// Section titles: plain uppercase.
 const caps = s => s.toUpperCase();
 const veil = (c, a) => /^#[0-9a-f]{6}$/i.test(c ?? "") ? c + a : c;
 

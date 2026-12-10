@@ -442,9 +442,6 @@
     16
   ],
   "preview": "mods/sheet-tabs/preview.svg",
-  "theme": {
-    "light": "serendipity-morning-warm",
-    "dark": "atom-one-dark"
-  },
+  "theme": "serendipity-morning-warm",
   "title": "Dune"
 }

@@ -4,7 +4,7 @@
 
 | 文件夹 | 布局 | 说明 |
 |---|---|---|
-| `Dune/` | Dune | 仿 Rex 的外观：圆角面板、自由排布的标签、左侧空间与 agent 列表。浅色用 Serendipity Morning（暖色 chrome），深色用 Atom One Dark，跟随系统切换。 |
+| `Dune/` | Dune | 仿 Rex 的外观：圆角面板、自由排布的标签、左侧空间与 agent 列表。配色固定为暖色的 Serendipity Morning，浅色、深色模式下都一样。 |
 | `Roster/` | Roster | 侧栏是一棵「机器 › 空间 › agent」的树；侧栏和终端区是两张对齐的圆角卡片。配色 One Dark / One Light，跟随系统切换。 |
 
 | Dune | Roster |
