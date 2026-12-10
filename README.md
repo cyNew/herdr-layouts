@@ -20,3 +20,7 @@
 ## 用到的 Herdr 自带模组
 
 两个布局还会用到 Herdr 自带的模组（`pane`、`menu`、`files`、`changes`、`workspace-chrome`、`machine-add` 等），它们随 Herdr 一起安装，不在这里。Dune 的预览图用的是自带的 `mods/sheet-tabs/preview.svg`。
+
+## 许可
+
+[MIT](LICENSE)
