@@ -1,0 +1,276 @@
+// Lilypad's sidebar, drawn after Kero's: each space is a project heading, each of its
+// tabs a session row (what runs there, what it says or where it is, how long ago,
+// its state). Parts by props().part: "top" (window buttons, sidebar toggle, new
+// tab), "list", "foot" (open folder, search, settings, counts) and "bar" (the strip
+// over the panes, which takes the toggle when the sidebar is hidden).
+import { View, div, svg, image } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { agents, checking, exec, home, layout, openOverlay, panes, pickFolder, props, run, settings, setShared, shared, spaces, theme, window } from "herdr";
+import { Git } from "./git.js";
+
+const ICON = name => `mods/lilypad-side/icons/${name}.svg`;
+// Words follow the system's language, as Kero's do: Chinese or English.
+const zh = () => shared("lilypad.lang") === "zh";
+const say = {
+  ago: ms => {
+    const m = Math.floor(Math.max(0, ms) / 60000);
+    if (m < 1) return zh() ? "刚刚" : "now";
+    if (m < 60) return zh() ? `${m}分钟` : `${m}m`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return zh() ? `${h}小时` : `${h}h`;
+    const d = Math.floor(h / 24);
+    return zh() ? `${d}天` : `${d}d`;
+  },
+  needs: n => zh() ? `${n} 个需要你` : `${n} need${n === 1 ? "s" : ""} you`,
+  files: n => zh() ? `${n} 个文件` : `${n} file${n === 1 ? "" : "s"}`,
+  home: "Home",
+};
+
+const findNode = (node, id) => {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const hit = findNode(child, id);
+    if (hit) return hit;
+  }
+  return null;
+};
+
+export function toggleSidebar() {
+  // Without the sidebar the panes get a left margin, and the strip over them grows
+  // to hold the toggle beside the window buttons.
+  const hidden = Boolean(findNode(layout(), "sidebar")?.hidden);
+  run(hidden ? "layout.show" : "layout.hide", { id: "sidebar" });
+  run(hidden ? "layout.hide" : "layout.show", { id: "work-left" });
+  run("layout.resize", { id: "work-top", px: hidden ? 8 : 52 });
+}
+
+const tilde = path => {
+  if (!path) return "";
+  const h = home();
+  return path === h ? "~" : path.startsWith(h + "/") ? "~" + path.slice(h.length) : path;
+};
+const base = path => path === home() ? "~" : path.replace(/\/+$/, "").split("/").pop() || path;
+// What an agent says in its title, without the spinner glyphs some put in front.
+// What an agent says in its title, without the spinner glyphs some put in front;
+// a bare terminal address ("t6d") says nothing.
+const said = s => {
+  const words = (s ?? "").replace(/^(?:[^\p{L}\p{N}\p{Ps}\p{Pi}]|\p{Emoji_Presentation})+/u, "").trim();
+  return /^(?:[\w.-]+\/)?t[0-9a-z]+$/i.test(words) ? "" : words;
+};
+const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
+
+export default class LilypadSide extends View {
+  init(_p, cx) {
+    this.part = props()?.part ?? "list";
+    this.git = new Git();
+    this.firstSeen = new Map(); // tab -> when this window first showed it
+    this.open = new Set(JSON.parse(localStorage.getItem("open") ?? "[]")); // tabs showing their panes
+    if (checking() || this.part !== "list") return;
+    cx.spawn(async () => {
+      const lang = window()?.platform === "macos"
+        ? await exec("defaults", ["read", "-g", "AppleLanguages"]).catch(() => null) : null;
+      const first = lang?.stdout?.match(/"?([A-Za-z-]+)"?/g)?.find(w => /[a-z]/i.test(w))?.replace(/"/g, "") ?? "";
+      const value = /^zh/i.test(first) ? "zh" : "en";
+      if (shared("lilypad.lang") !== value) setShared("lilypad.lang", value);
+    });
+    // The ages read in minutes: a look each half minute keeps them honest.
+    cx.timer.every(30000, cx => { if (window()?.visible) cx.notify(); });
+  }
+
+  button(t, id, icon, label, action, size = 16) {
+    return h_flex().id(id).size(28).flex_none().items_center().justify_center().rounded(7)
+      .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(label).accessibility_label(label)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); action(); })
+      .child(svg(ICON(icon)).size(size));
+  }
+
+  top(t) {
+    return h_flex().size_full().pl(84).pr(12).gap(2).items_center().justify_end()
+      .child(this.button(t, "lilypad-sidebar", "sidebar-left", "Hide sidebar", toggleSidebar, 17))
+      .child(this.button(t, "lilypad-new", "plus", "New tab", () => run("tab.new"), 17));
+  }
+
+  // The strip over the panes: 8px of desk, or, with the sidebar hidden, the buttons
+  // the sidebar's top row had.
+  bar(t) {
+    if (!findNode(layout(), "sidebar")?.hidden) return div().size_full();
+    return h_flex().size_full().pl(84).pt(16).gap(2).items_start()
+      .child(this.button(t, "lilypad-sidebar", "sidebar-left", "Show sidebar", toggleSidebar, 17))
+      .child(this.button(t, "lilypad-new", "plus", "New tab", () => run("tab.new"), 17));
+  }
+
+  async openFolder() {
+    const folder = await pickFolder({ prompt: "Open" });
+    if (folder) run("space.new", { folder });
+  }
+
+  foot(t) {
+    const all = spaces().flatMap(s => s.tabs ?? []);
+    const waiting = all.filter(c => c.status === "blocked").length;
+    const working = all.filter(c => c.status === "working").length;
+    const jump = status => {
+      for (const s of spaces()) for (const c of s.tabs ?? []) if (c.status === status) {
+        run("space.select", { id: s.id }); run("tab.select", { id: c.id }); return;
+      }
+    };
+    const count = (id, icon, n, color, spin, status) => h_flex().id(id).h(24).px(6).gap(6).items_center().rounded(6)
+      .text_color(color).cursor_pointer().hover(s => s.bg(t.hover)).on_click(() => jump(status))
+      .child(svg(ICON(icon)).size(15).when(spin, el => el.spin(1000)))
+      .child(div().text_size(13).font_semibold().child(String(n)));
+    return h_flex().size_full().pl(12).pr(14).items_center().justify_between()
+      .child(h_flex().gap(2).items_center()
+        .child(this.button(t, "lilypad-open", "folder", "Open folder", () => this.openFolder(), 18))
+        .child(this.button(t, "lilypad-search", "search", "Search", () => run("app.palette"), 18))
+        .child(this.button(t, "lilypad-settings", "gear", "Settings", () => run("app.settings"), 18)))
+      .child(h_flex().gap(4).items_center()
+        .when(waiting > 0, el => el.child(count("lilypad-waiting", "target", waiting, t.blocked, false, "blocked")))
+        .when(working > 0, el => el.child(count("lilypad-working", "spinner", working, t.muted, true, "working"))));
+  }
+
+  // One session row's facts, from its panes and their agents.
+  session(space, tab, ps, byPane, now) {
+    const mine = ps.filter(p => p.tab === tab.id);
+    const lead = [...mine].sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0))[0];
+    const agent = lead && byPane.get(lead.pane);
+    const program = lead?.program;
+    const cwd = lead?.cwd ?? space.folder ?? null;
+    let name = tab.name;
+    if (!tab.named) {
+      if (lead?.name) name = lead.name;
+      else if (program && !program.shell) name = program.name;
+      else if (cwd) name = base(cwd);
+    }
+    let sub = null, subTone = "dim";
+    const words = agent ? said(agent.title) : "";
+    if (agent && lead.status !== "idle" && words && words !== name && words !== program?.name) {
+      sub = words; subTone = "muted";
+    } else {
+      const g = this.git.get(space.machine, cwd);
+      if (g) sub = g.files ? `${g.branch} · ${say.files(g.files)} +${g.added} −${g.removed}` : g.branch;
+      else sub = tilde(cwd);
+    }
+    if (!this.firstSeen.has(tab.id)) this.firstSeen.set(tab.id, now);
+    const since = tab.changed_at ?? agent?.since ?? this.firstSeen.get(tab.id);
+    return { tab, space, mine, lead, program, cwd, name, sub, subTone, since };
+  }
+
+  mark(t, status, attention) {
+    if (status === "working") return svg(ICON("spinner")).size(16).flex_none().text_color(t.working).spin(1000);
+    if (status === "blocked") return svg(ICON("target")).size(16).flex_none().text_color(t.blocked);
+    return svg(ICON("check")).size(15).flex_none().text_color(attention ? t.foreground : t.dim);
+  }
+
+  rowIcon(t, program) {
+    if (program?.agent && program.icon) {
+      return program.tint ? svg(program.icon).size(15).flex_none().text_color(t.muted)
+        : image(program.icon).size(15).flex_none();
+    }
+    return svg(ICON("term")).size(16).flex_none().text_color(t.dim);
+  }
+
+  toggleOpen(id, cx) {
+    if (this.open.has(id)) this.open.delete(id); else this.open.add(id);
+    if (!checking()) localStorage.setItem("open", JSON.stringify([...this.open]));
+    cx.notify();
+  }
+
+  row(t, dark, s, now) {
+    const { tab, space } = s;
+    const shown = space.active && tab.active;
+    const attention = tab.status === "blocked" || tab.status === "done";
+    const select = () => {
+      if (!space.active) run("space.select", { id: space.id });
+      run("tab.select", { id: tab.id });
+    };
+    const open = this.open.has(tab.id) && s.mine.length > 1;
+    const head = h_flex().w_full().min_w(0).h(20).gap(8).items_center()
+      .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.foreground)
+        .when(attention, el => el.font_semibold()).child(s.name))
+      .when(s.mine.length > 1, el => el.child(h_flex().id(`lilypad-panes-${tab.id}`).flex_none().h(18).px(3).gap(2).items_center().rounded(4)
+        .text_size(12.5).text_color(t.dim).cursor_pointer().hover(st => st.text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.toggleOpen(tab.id, cx); })
+        .child(String(s.mine.length))
+        .child(svg(ICON(open ? "chevron-down" : "chevron-right")).size(11))))
+      .child(div().flex_1())
+      .child(div().flex_none().text_size(12.5).text_color(t.dim).child(say.ago(now - s.since)))
+      .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, tab.status, attention)));
+    const card = h_flex().id(`lilypad-tab-${tab.id}`).w_full().h(49).flex_none().pl(13).pr(10).gap(11).items_center()
+      .rounded(8).border_1()
+      .border_color(shown ? (dark ? "#4a4c59" : t.border) : "#00000000")
+      .when(shown, el => el.bg(t.selected).shadow_xs())
+      .when(!shown, el => el.hover(st => st.bg(dark ? "#ffffff0a" : "#ffffff80")))
+      .cursor_pointer()
+      .on_click((e, _cx) => { if (e.click_count === 2) run("tab.rename", { id: tab.id }); else select(); })
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } });
+      })
+      .child(this.rowIcon(t, s.program))
+      .child(v_flex().flex_1().min_w(0).gap(0)
+        .child(head)
+        .child(div().h(18).min_w(0).truncate().text_size(12).text_color(t[s.subTone]).child(s.sub || " ")));
+    if (!open) return [card];
+    return [card, ...s.mine.map(p => this.paneRow(t, p, select))];
+  }
+
+  paneRow(t, p, select) {
+    const name = p.name || p.program?.name || base(p.cwd ?? "") || p.title;
+    return h_flex().id(`lilypad-pane-${p.pane}`).w_full().h(28).flex_none().pl(40).pr(10).gap(8).items_center().rounded(6)
+      .text_size(12.5).text_color(p.focused ? t.foreground : t.muted).cursor_pointer().hover(st => st.bg(t.hover))
+      .on_click(() => { select(); run("pane.focus", { pane: p.pane }); })
+      .child(div().flex_1().min_w(0).truncate().child(name))
+      .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, p.status, false)));
+  }
+
+  heading(t, space, rows, first) {
+    const name = space.name === "~" ? say.home : space.name;
+    const waiting = (space.tabs ?? []).filter(c => c.status === "blocked").length;
+    return h_flex().id(`lilypad-space-${space.id}`).h(25).flex_none().px(12).mt(first ? 0 : 20).mb(4).gap(8).items_center()
+      .text_size(13).cursor_default()
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "space", target: { id: space.id } } });
+      })
+      .on_click(e => { if (e.click_count === 2) run("space.rename", { id: space.id }); })
+      .child(div().min_w(0).truncate().font_semibold().text_color(t.muted).child(name))
+      .when(Boolean(space.machine), el => el.child(div().flex_none().h(19).px(6).flex().items_center().rounded(5)
+        .bg(t.blocked + "26").text_size(12).font_semibold().text_color(t.blocked).child(space.machine)))
+      .child(div().flex_none().text_color(t.dim).child(String(rows)))
+      .child(div().flex_1())
+      .when(waiting > 0, el => el.child(div().flex_none().font_semibold().text_color(t.blocked).child(say.needs(waiting))));
+  }
+
+  list(t, cx) {
+    const dark = Boolean(settings()?.dark);
+    const sp = spaces();
+    const ps = panes();
+    const byPane = new Map(agents().map(a => [a.pane, a]));
+    const now = Date.now();
+    const children = [];
+    const places = [];
+    sp.forEach((space, i) => {
+      const tabs = (space.tabs ?? []).filter(c => !c.settled || c.active);
+      const sessions = tabs.map(tab => this.session(space, tab, ps, byPane, now));
+      for (const s of sessions) places.push({ machine: space.machine, cwd: s.cwd });
+      children.push(this.heading(t, space, tabs.length, i === 0));
+      for (const s of sessions) children.push(...this.row(t, dark, s, now));
+    });
+    if (!checking()) this.git.want(places, cx);
+    return v_flex().id("lilypad-list").size_full().min_h(0).px(10).pt(12).pb(12)
+      .overflow_y_scrollbar().mode?.("hover")
+      .children(children);
+  }
+
+  render(cx) {
+    const t = theme();
+    switch (this.part) {
+      case "top": return this.top(t);
+      case "bar": return this.bar(t);
+      case "foot": return this.foot(t);
+      default: return this.list(t, cx);
+    }
+  }
+}

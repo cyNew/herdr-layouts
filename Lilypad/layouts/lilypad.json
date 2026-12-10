@@ -1,0 +1,147 @@
+{
+  "id": "root",
+  "title": "Lilypad",
+  "cloned_from": {
+    "name": "main",
+    "version": "0.1.21"
+  },
+  "theme": {
+    "light": "serendipity-morning-warm",
+    "dark": "serendipity-sunset"
+  },
+  "preview": "layouts/lilypad.svg",
+  "type": "row",
+  "background": "chrome",
+  "titlebar": "none",
+  "traffic_lights": [18, 22],
+  "terminal_padding": [16, 6],
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 336 },
+      "min": 220,
+      "max": 480,
+      "children": [
+        {
+          "id": "sidebar-top",
+          "type": "block",
+          "content": { "mod": "lilypad-side", "props": { "part": "top" } },
+          "size": { "px": 52 },
+          "window_drag": true
+        },
+        {
+          "id": "sidebar-list",
+          "type": "block",
+          "content": { "mod": "lilypad-side", "props": { "part": "list" } },
+          "size": { "weight": 1 }
+        },
+        {
+          "id": "sidebar-foot",
+          "type": "block",
+          "content": { "mod": "lilypad-side", "props": { "part": "foot" } },
+          "size": { "px": 40 }
+        }
+      ],
+      "resizable": false
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "work-top",
+          "type": "block",
+          "content": { "mod": "lilypad-side", "props": { "part": "bar" } },
+          "size": { "px": 8 },
+          "window_drag": true
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "gap": 8,
+          "children": [
+            {
+              "id": "work-left",
+              "type": "row",
+              "children": [],
+              "size": { "px": 0 },
+              "hidden": true
+            },
+            {
+              "id": "main",
+              "type": "block",
+              "background": "chrome",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 8,
+                  "background": "background",
+                  "border": { "width": 1, "color": "border" },
+                  "focus": { "width": 1, "color": "border" },
+                  "corners": { "radii": [12, 12, 12, 12], "outside": "chrome" },
+                  "header": {
+                    "content": { "mod": "lilypad-pane" },
+                    "height": 44,
+                    "position": "top",
+                    "program_background": true
+                  },
+                  "veil": 0.4,
+                  "lone": true,
+                  "focus_lone": false
+                }
+              }
+            },
+            {
+              "id": "panel",
+              "type": "column",
+              "size": { "px": 340 },
+              "min": 260,
+              "max": 900,
+              "hidden": true,
+              "children": [
+                {
+                  "id": "panel-head",
+                  "type": "block",
+                  "content": { "mod": "lilypad-panel" },
+                  "size": { "px": 44 }
+                },
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "active": "changes",
+                  "children": [
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": { "mod": "changes", "props": { "bare": true } }
+                    },
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": { "mod": "files", "props": { "bare": true } }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "work-right",
+              "type": "row",
+              "children": [],
+              "size": { "px": 0 }
+            }
+          ],
+          "resizable": false
+        },
+        {
+          "id": "work-bottom",
+          "type": "row",
+          "children": [],
+          "size": { "px": 8 }
+        }
+      ],
+      "resizable": false
+    }
+  ]
+}

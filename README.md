@@ -4,12 +4,12 @@
 
 | 文件夹 | 布局 | 说明 |
 |---|---|---|
-| `Dune/` | Dune | 仿 Rex 的外观：圆角面板、自由排布的标签、左侧空间与 agent 列表。配色固定为暖色的 Serendipity Morning，浅色、深色模式下都一样。 |
+| `Lilypad/` | Lilypad | 仿 Kero 终端的外观：侧栏里每个空间是一个项目标题，下面是它的标签（会话行，带状态、时间和 git 改动）；每个窗格是一张带标题栏的圆角卡片。浅色用 Serendipity Morning，深色用 Serendipity Sunset，跟随系统切换。 |
 | `Roster/` | Roster | 侧栏是一棵「机器 › 空间 › agent」的树；侧栏和终端区是两张对齐的圆角卡片。配色 One Dark / One Light，跟随系统切换。 |
 
-| Dune | Roster |
+| Lilypad | Roster |
 |---|---|
-| ![Dune](Dune/preview.png) | ![Roster](Roster/preview.png) |
+| ![Lilypad](Lilypad/preview.png) | ![Roster](Roster/preview.png) |
 
 每个布局文件夹里的 `RECIPE.md` 是给代理看的构建说明（英文）：从空目录照着它也能重建这个布局。
 
@@ -25,7 +25,7 @@
 
 ## 用到的 Herdr 自带模组
 
-两个布局还会用到 Herdr 自带的模组（`pane`、`menu`、`files`、`changes`、`workspace-chrome`、`machine-add` 等），它们随 Herdr 一起安装，不在这里。Dune 的预览图用的是自带的 `mods/sheet-tabs/preview.svg`。
+两个布局还会用到 Herdr 自带的模组（`pane`、`menu`、`files`、`changes`、`workspace-chrome`、`machine-add` 等），它们随 Herdr 一起安装，不在这里。
 
 ## 许可
 
