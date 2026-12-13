@@ -269,6 +269,7 @@ export default class LilypadSide extends View {
     this.part = props()?.part ?? "list";
     this.git = new Git();
     this.firstSeen = new Map(); // tab -> when this window first showed it
+    this.lastFocus = new Map(); // tab -> the pane last focused in it
     this.open = new Set(JSON.parse(localStorage.getItem("open") ?? "[]")); // tabs showing their panes
     this.folded = new Set(JSON.parse(localStorage.getItem("helpers.folded") ?? "[]")); // tabs hiding their helpers
     this.collapsed = new Set(JSON.parse(localStorage.getItem("spaces.collapsed") ?? "[]")); // spaces hiding their tabs
@@ -395,7 +396,12 @@ export default class LilypadSide extends View {
   // One session row's facts, from its panes and their agents.
   session(space, tab, ps, byPane, helpersOf, now) {
     const mine = ps.filter(p => p.tab === tab.id);
-    const lead = [...mine].sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0))[0];
+    // The row speaks for the pane chosen in its tab (the last one focused there, remembered
+    // while the tab is in the background); with none known, the most urgent.
+    const focused = mine.find(p => p.focused);
+    if (focused) this.lastFocus.set(tab.id, focused.pane);
+    const lead = mine.find(p => p.pane === this.lastFocus.get(tab.id))
+      ?? [...mine].sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0))[0];
     const agent = lead && byPane.get(lead.pane);
     const program = lead?.program;
     const cwd = lead?.cwd ?? space.folder ?? null;
@@ -544,7 +550,7 @@ export default class LilypadSide extends View {
     // Folded, a helper that needs you still shows.
     const helpers = folded ? s.helpers.filter(h => h.status === "blocked") : s.helpers;
     return [card, ...helpers.map(h => this.helperRow(t, h, now)),
-      ...(open ? s.mine.map(p => this.paneRow(t, p, select, space.machine)) : [])];
+      ...(open ? s.mine.map(p => this.paneRow(t, dark, p, select, space.machine, shown && p.pane === s.lead?.pane)) : [])];
   }
 
   // The helpers' count on the session row: their glyph and number, tinted by the most urgent
@@ -593,10 +599,15 @@ export default class LilypadSide extends View {
       .child(h_flex().w(18).ml(9).flex_none().justify_center().child(this.mark(t, status, status === "done")));
   }
 
-  paneRow(t, p, select, machine) {
+  // A pane of a tab with several, under its row; the one shown (the pane the row speaks for, in
+  // the shown tab) is lit as the shown tab's row is.
+  paneRow(t, dark, p, select, machine, chosen) {
     const name = p.name || p.program?.name || base(p.cwd, machine) || p.title;
-    return h_flex().id(`lilypad-pane-${p.pane}`).w_full().h(28).flex_none().pl(40).pr(10).gap(8).items_center().rounded(6)
-      .text_size(12.5).text_color(p.focused ? t.foreground : t.muted).cursor_pointer().hover(st => st.bg(t.hover))
+    return h_flex().id(`lilypad-pane-${p.pane}`).w_full().h(28).flex_none().mt(3).pl(40).pr(10).gap(8).items_center().rounded(6)
+      .border_1().border_color(chosen ? (dark ? "#4a4c59" : t.border) : "#00000000")
+      .when(chosen, el => el.bg(t.selected).shadow_xs())
+      .text_size(12.5).text_color(chosen ? t.foreground : t.muted).cursor_pointer()
+      .when(!chosen, el => el.hover(st => st.bg(t.hover)))
       .on_click(() => { select(); run("pane.focus", { pane: p.pane }); })
       .child(div().flex_1().min_w(0).truncate().child(name))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, p.status, false)));
