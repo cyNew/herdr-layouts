@@ -109,6 +109,8 @@ const childOf = (path, name) => (path === "/" ? "" : path) + "/" + name;
 // A terminal that ends in a tab still open (an exited shell, a finished helper whose result an
 // agent may still read) stays, and so does everything on a machine whose line isn't ready.
 // `hc rm` refuses a terminal still running, so a mistaken guess removes nothing.
+// The machine a space id belongs to: "macmini/sp…" is macmini's, a bare id this computer's.
+const spaceMachine = id => id.includes("/") ? id.split("/")[0] : null;
 const machineOf = address => address.includes("/") ? address.split("/")[0] : null;
 const tabOwners = new Map(); // address -> { tab, goneAt }
 const HERDR_TAB = /^tb[0-9a-f]{32}$/;
@@ -276,9 +278,12 @@ export default class LilypadSide extends View {
     this.collapsed = new Set(JSON.parse(localStorage.getItem("spaces.collapsed") ?? "[]")); // spaces hiding their tabs
     this.overSpace = null; // the space heading under the pointer
     // Spaces whose last tab closed: Herdr closes a space with its last tab, so the list keeps the
-    // project itself ({ id, name, folder, machine, index }) until a + opens it again or × drops it.
+    // project itself ({ id, name, folder, machine }) until a + opens it again or × drops it.
     this.kept = JSON.parse(localStorage.getItem("spaces.kept") ?? "[]");
-    this.known = new Map(); // id -> the space as last seen: { name, folder, machine, index, tabs }
+    this.known = new Map(); // id -> the space as last seen: { name, folder, machine, tabs }
+    // The list's own order of projects, live and kept, whatever machine they are on: Herdr keeps
+    // each machine's spaces in that machine's core, so it can only order them within it.
+    this.order = JSON.parse(localStorage.getItem("spaces.order") ?? "[]");
     this.reopening = null; // a kept project being opened again: { folder, machine, index, at }
     this.picked = shared("lilypad.pick"); // the last folder request the footer took (shared is kept)
     this.keptAsk = shared("lilypad.kept"); // the last ask of a kept project's menu the list took
@@ -729,14 +734,12 @@ export default class LilypadSide extends View {
   keepClosed(sp) {
     let changed = false;
     const ids = new Set(sp.map(s => s.id));
-    sp.forEach((s, index) => this.known.set(s.id, {
-      name: s.name, folder: s.folder ?? null, machine: s.machine ?? null, index, tabs: (s.tabs ?? []).length,
-    }));
+    for (const s of sp) this.known.set(s.id, { name: s.name, folder: s.folder ?? null, machine: s.machine ?? null, tabs: (s.tabs ?? []).length });
     for (const [id, was] of this.known) {
       if (ids.has(id) || !lineUp(was.machine)) continue;
       this.known.delete(id);
       if (was.tabs !== 1 || this.kept.some(k => k.id === id)) continue;
-      this.kept.push({ id, name: was.name, folder: was.folder, machine: was.machine, index: was.index });
+      this.kept.push({ id, name: was.name, folder: was.folder, machine: was.machine });
       changed = true;
     }
     // A project opened again goes back to its place once its space shows up.
@@ -744,20 +747,68 @@ export default class LilypadSide extends View {
     if (r) {
       const fresh = sp.findIndex(s => (s.machine ?? null) === r.machine && (s.folder ?? null) === r.folder && !r.before.has(s.id));
       if (fresh >= 0) {
-        // space.move counts from 1 and stays within the space's machine's block.
-        if (fresh !== r.index) run("space.move", { id: sp[fresh].id, index: Math.min(r.index, sp.length - 1) + 1 });
+        // It takes the kept project's place in the list, and Herdr's order follows.
+        const at = this.order.indexOf(r.kept);
+        if (at >= 0) { this.order.splice(at, 1, sp[fresh].id); this.saveOrder(); this.syncOrder(sp); }
         this.reopening = null;
       } else if (Date.now() - r.at > 15000) this.reopening = null;
     }
     if (changed && !checking()) localStorage.setItem("spaces.kept", JSON.stringify(this.kept));
   }
 
-  // A dropped space or tab takes the place of the one it was dropped on (that one moves a step
-  // toward where the dragged one was). space.move and tab.move take the final place, from 1.
-  moveSpace(id, onto) {
-    const at = spaces().findIndex(s => s.id === onto);
-    if (at >= 0) run("space.move", { id, index: at + 1 });
+  saveOrder() {
+    if (!checking()) localStorage.setItem("spaces.order", JSON.stringify(this.order));
   }
+
+  // The list's order brought up to date: projects gone for good leave it (not those of a machine
+  // out of reach, which come back), a new space goes after the one Herdr puts before it, and a
+  // newly kept project stays where its space was.
+  arrange(sp) {
+    const live = sp.map(s => s.id);
+    const kept = new Set(this.kept.map(k => k.id));
+    const here = new Set([...live, ...kept]);
+    let order = this.order.filter(id => here.has(id) || !lineUp(spaceMachine(id)));
+    order = [...new Set(order)];
+    live.forEach((id, i) => {
+      if (order.includes(id)) return;
+      const before = live.slice(0, i).reverse().find(x => order.includes(x));
+      order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
+    });
+    for (const id of kept) if (!order.includes(id)) order.push(id);
+    if (order.join() !== this.order.join()) { this.order = order; this.saveOrder(); }
+    return order;
+  }
+
+  // A dropped project takes the place of the one it was dropped on (that one moves a step toward
+  // where the dragged one was), on any machine.
+  placeSpace(id, onto) {
+    const from = this.order.indexOf(id), to = this.order.indexOf(onto);
+    if (from < 0 || to < 0) return;
+    this.order.splice(from, 1);
+    this.order.splice(to, 0, id);
+    this.saveOrder();
+    this.syncOrder(spaces());
+  }
+
+  // Herdr's own order (the one space.next and the palette follow) kept to the list's, within each
+  // machine. space.move takes the final place over every space, from 1.
+  syncOrder(sp) {
+    const now = sp.map(s => s.id);
+    for (const machine of new Set(sp.map(s => s.machine ?? null))) {
+      const block = now.filter(id => spaceMachine(id) === machine);
+      const start = now.indexOf(block[0]);
+      const want = this.order.filter(id => block.includes(id));
+      want.forEach((id, j) => {
+        if (now[start + j] === id) return;
+        run("space.move", { id, index: start + j + 1 });
+        now.splice(now.indexOf(id), 1);
+        now.splice(start + j, 0, id);
+      });
+    }
+  }
+
+  // A dropped tab takes the place of the one it was dropped on, in its project. tab.move takes
+  // the final place, from 1.
 
   moveTab(id, spaceId, onto) {
     const at = (spaces().find(s => s.id === spaceId)?.tabs ?? []).findIndex(c => c.id === onto);
@@ -773,7 +824,7 @@ export default class LilypadSide extends View {
   // Open a kept project again; the list moves it back to its place once it shows up. The
   // command runs from a click: the menu runs it itself, and asks the list (launch false) for the rest.
   reopen(k, cx, launch = true) {
-    this.reopening = { folder: k.folder, machine: k.machine, index: k.index, at: Date.now(), before: new Set(spaces().map(s => s.id)) };
+    this.reopening = { kept: k.id, folder: k.folder, machine: k.machine, at: Date.now(), before: new Set(spaces().map(s => s.id)) };
     this.dropKept(k.id, cx);
     if (launch) startKept(k);
   }
@@ -794,10 +845,15 @@ export default class LilypadSide extends View {
     const name = k.name === "~" ? say.home : k.name;
     const over = this.overSpace === k.id;
     const go = lineUp(k.machine) && (!k.machine || machines().some(m => m.name === k.machine && ready(m)));
+    const drag = this.drag?.moving ? this.drag : null;
+    const target = drag?.kind === "space" && drag.over === k.id;
     return [
       h_flex().id(`lilypad-kept-${k.id}`).h(25).flex_none().pl(12).pr(4).mt(first ? 0 : 20).mb(4).gap(8).items_center()
-        .rounded(6).text_size(13).cursor_default()
-        .when(over && !this.overButton, el => el.bg(t.hover))
+        .rounded(6).border_1().border_color(target ? t.accent : "#00000000").text_size(13).cursor_default()
+        .when(over && !this.overButton && !drag, el => el.bg(t.hover))
+        .when(target, el => el.bg(t.accent + "1f"))
+        .when(drag?.kind === "space" && drag.space === k.id, el => el.opacity(0.5))
+        .map(el => this.dragSpace(el, k.id))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
           openOverlay({ mod: "lilypad-side", kind: "popup", width: 200, height: MENU_HEIGHT(2), props: { part: "kept", kept: k, go } });
@@ -811,8 +867,32 @@ export default class LilypadSide extends View {
         .when(Boolean(k.machine), el => el.child(this.badge(t, k.machine, `kept-${k.id}`)))
         .child(div().flex_none().text_color(t.dim).child("0"))
         .child(div().flex_1())
+        .when(target, el => el.child(div().flex_none().text_size(12.5).font_semibold().text_color(t.accent).child(say.moveHere())))
         .when(over && go, el => el.child(this.small(t, `lilypad-kept-add-${k.id}`, "plus", 15, say.reopen(name), cx => this.reopen(k, cx)))),
     ];
+  }
+
+  // A project heading, live or kept, dragged onto another takes its place in the list.
+  dragSpace(el, id) {
+    return el
+      .on_mouse_down("left", e => {
+        this.drag = { kind: "space", space: id, x: e.position.x, y: e.position.y, moving: false, over: null };
+      })
+      .on_mouse_move((e, cx) => {
+        const d = this.drag;
+        if (!d) return;
+        if (!d.moving && Math.hypot(e.position.x - d.x, e.position.y - d.y) > 4) { d.moving = true; cx.notify(); }
+        const over = d.moving && d.kind === "space" && d.space !== id ? id : null;
+        if (d.over !== over) { d.over = over; cx.notify(); }
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        const d = this.drag;
+        this.drag = null;
+        if (!d?.moving) return;
+        this.dropped = Date.now();
+        if (d.kind === "space" && d.over === id) this.placeSpace(d.space, id);
+        cx.notify();
+      });
   }
 
   // A space's heading: its name, machine, tab count and "need you". A click folds its tabs away or
@@ -832,25 +912,7 @@ export default class LilypadSide extends View {
       .when(over && !this.overButton && !drag, el => el.bg(t.hover))
       .when(target, el => el.bg(t.accent + "1f"))
       .when(drag?.kind === "space" && drag.space === space.id, el => el.opacity(0.5))
-      // Dragged onto another heading of its machine, a space moves before or after it.
-      .on_mouse_down("left", e => {
-        this.drag = { kind: "space", space: space.id, machine: space.machine ?? null, x: e.position.x, y: e.position.y, moving: false, over: null };
-      })
-      .on_mouse_move((e, cx) => {
-        const d = this.drag;
-        if (!d) return;
-        if (!d.moving && Math.hypot(e.position.x - d.x, e.position.y - d.y) > 4) { d.moving = true; cx.notify(); }
-        const fits = d.moving && d.kind === "space" && d.space !== space.id && d.machine === (space.machine ?? null);
-        if (d.over !== (fits ? space.id : null)) { d.over = fits ? space.id : null; cx.notify(); }
-      })
-      .on_mouse_up("left", (_e, cx) => {
-        const d = this.drag;
-        this.drag = null;
-        if (!d?.moving) return;
-        this.dropped = Date.now();
-        if (d.kind === "space" && d.over === space.id) this.moveSpace(d.space, space.id);
-        cx.notify();
-      })
+      .map(el => this.dragSpace(el, space.id))
       .on_hover((hovered, cx) => {
         if (hovered) this.overSpace = space.id;
         else if (this.overSpace === space.id) this.overSpace = null;
@@ -890,9 +952,9 @@ export default class LilypadSide extends View {
     const places = [];
     if (!checking()) this.keepClosed(sp);
     this.takeKeptAsk(cx);
-    // Live spaces in their order, each kept project back at the place it had.
-    const items = sp.map(space => ({ space }));
-    for (const k of [...this.kept].sort((a, b) => a.index - b.index)) items.splice(Math.min(k.index, items.length), 0, { kept: k });
+    // Live spaces and kept projects in the list's own order.
+    const byId = new Map([...sp.map(space => [space.id, { space }]), ...this.kept.map(k => [k.id, { kept: k }])]);
+    const items = this.arrange(sp).map(id => byId.get(id)).filter(Boolean);
     items.forEach((item, i) => {
       if (item.kept) return children.push(...this.keptHeading(t, item.kept, i === 0));
       const space = item.space;
