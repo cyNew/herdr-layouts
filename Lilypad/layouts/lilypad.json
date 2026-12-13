@@ -13,6 +13,7 @@
   "type": "row",
   "background": "chrome",
   "titlebar": "none",
+  "terminal_menu": "lilypad-menu",
   "traffic_lights": [18, 22],
   "terminal_padding": [16, 6],
   "children": [

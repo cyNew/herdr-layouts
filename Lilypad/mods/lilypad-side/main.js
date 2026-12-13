@@ -535,7 +535,7 @@ export default class LilypadSide extends View {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } });
+        openOverlay({ mod: "lilypad-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } });
       })
       .child(this.rowIcon(t, s.program))
       .child(v_flex().flex_1().min_w(0).gap(0)
@@ -820,7 +820,7 @@ export default class LilypadSide extends View {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "space", target: { id: space.id } } });
+        openOverlay({ mod: "lilypad-menu", kind: "popup", width: 200, props: { tab: "space", target: { id: space.id } } });
       })
       // A click anywhere on it folds or shows its tabs; a double click renames it (its second
       // click puts the fold back first).
