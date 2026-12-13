@@ -41,6 +41,13 @@ async function checkout(folder, on) {
   return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
 }
 
+function idleShells(tab) {
+  const mine = panes().filter((pane) => pane.tab === tab);
+  const ours = new Set(mine.map((pane) => pane.terminal).filter(Boolean));
+  const busy = terminals().some((k) => k.state === "live" && k.parent && ours.has(k.parent));
+  return !busy && mine.every((pane) => !pane.terminal || pane.program?.shell);
+}
+
 function items(p, git) {
   p = p ?? {};
   const tg = p.target ?? {};
@@ -79,7 +86,8 @@ function items(p, git) {
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
-        ["Close", "tab.close", { id: tg.id }],
+        // Only shells at their prompt, nothing they started still running: no need to ask.
+        ["Close", "tab.close", { id: tg.id, ...(idleShells(tg.id) ? { confirmed: true } : {}) }],
       ];
     case "space":
       return [

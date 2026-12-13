@@ -109,6 +109,9 @@ const childOf = (path, name) => (path === "/" ? "" : path) + "/" + name;
 // A terminal that ends in a tab still open (an exited shell, a finished helper whose result an
 // agent may still read) stays, and so does everything on a machine whose line isn't ready.
 // `hc rm` refuses a terminal still running, so a mistaken guess removes nothing.
+// Panes that are only shells at their prompt (a mod pane runs nothing), with no helper running.
+const idleShells = (mine, helpers) => helpers.length === 0 && mine.every(p => !p.terminal || p.program?.shell);
+
 // The machine a space id belongs to: "macmini/sp…" is macmini's, a bare id this computer's.
 const spaceMachine = id => id.includes("/") ? id.split("/")[0] : null;
 const machineOf = address => address.includes("/") ? address.split("/")[0] : null;
@@ -524,7 +527,10 @@ export default class LilypadSide extends View {
         .when(!closing, el => el.child(this.mark(t, s.state, attention)))
         .when(closing, el => el.child(this.small(t, `lilypad-close-${tab.id}`, "close", 13, say.closeTab(),
           // On a row that keeps its own hover fill: a fill that stands out on it.
-          () => run("tab.close", { id: tab.id }), 20, dark ? "#ffffff24" : "#00000012"))));
+          // A tab that only holds shells at their prompt (no program, no helper running) closes
+          // without asking, its project's last tab too.
+          () => run("tab.close", { id: tab.id, ...(idleShells(s.mine, s.helpers) ? { confirmed: true } : {}) }),
+          20, dark ? "#ffffff24" : "#00000012"))));
     const card = h_flex().id(`lilypad-tab-${tab.id}`).w_full().h(49).flex_none().pl(12).pr(10).gap(9).items_center()
       .rounded(8).border_1()
       .on_hover((hovered, cx) => {
