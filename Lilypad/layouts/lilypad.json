@@ -120,7 +120,7 @@
                         {
                           "id": "changes",
                           "type": "block",
-                          "content": { "mod": "changes", "props": { "bare": true } }
+                          "content": { "mod": "lilypad-changes", "props": { "bare": true } }
                         },
                         {
                           "id": "files",
