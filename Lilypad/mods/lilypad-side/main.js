@@ -270,6 +270,7 @@ export default class LilypadSide extends View {
     this.git = new Git();
     this.firstSeen = new Map(); // tab -> when this window first showed it
     this.lastFocus = new Map(); // tab -> the pane last focused in it
+    this.doing = new Map(); // agent terminal -> the last thing it said it was doing
     this.open = new Set(JSON.parse(localStorage.getItem("open") ?? "[]")); // tabs showing their panes
     this.folded = new Set(JSON.parse(localStorage.getItem("helpers.folded") ?? "[]")); // tabs hiding their helpers
     this.collapsed = new Set(JSON.parse(localStorage.getItem("spaces.collapsed") ?? "[]")); // spaces hiding their tabs
@@ -405,16 +406,30 @@ export default class LilypadSide extends View {
     const agent = lead && byPane.get(lead.pane);
     const program = lead?.program;
     const cwd = lead?.cwd ?? space.folder ?? null;
+    // An agent's title is its session's (Claude Code: what the conversation is about), and
+    // names the row; its latest report says what it is doing now.
+    const words = agent ? said(agent.title) : "";
+    const title = words && words !== program?.name ? words : "";
     let name = tab.name;
     if (!tab.named) {
       if (lead?.name) name = lead.name;
+      else if (title) name = title;
       else if (program && !program.shell) name = program.name;
       else if (cwd) name = base(cwd, space.machine);
     }
+    const report = lead?.terminal ? terminals().find(k => k.address === lead.terminal)?.report : null;
+    // Between reports (thinking, some tools) msg is empty: the last one stays until it is idle.
+    let doing = typeof report?.msg === "string" ? report.msg.trim() : "";
+    if (lead?.terminal) {
+      if (!agent || lead.status === "idle") this.doing.delete(lead.terminal);
+      else if (doing) this.doing.set(lead.terminal, doing);
+      else doing = this.doing.get(lead.terminal) ?? "";
+    }
     let sub = null, subTone = "dim";
-    const words = agent ? said(agent.title) : "";
-    if (agent && lead.status !== "idle" && words && words !== name && words !== program?.name) {
-      sub = words; subTone = "muted";
+    if (agent && lead.status !== "idle" && doing && doing !== name) {
+      sub = doing; subTone = "muted";
+    } else if (agent && lead.status !== "idle" && title && title !== name) {
+      sub = title; subTone = "muted";
     } else {
       const g = this.git.get(space.machine, cwd);
       if (g) sub = g.files ? `${g.branch} · ${say.files(g.files)} +${g.added} −${g.removed}` : g.branch;
@@ -435,6 +450,16 @@ export default class LilypadSide extends View {
     if (status === "working") return svg(ICON("spinner")).size(16).flex_none().text_color(t.working).spin(1000);
     if (status === "blocked") return svg(ICON("target")).size(16).flex_none().text_color(t.blocked);
     return svg(ICON("check")).size(15).flex_none().text_color(attention ? t.foreground : t.dim);
+  }
+
+  // A pane row's icon, 15px: the program's own (an agent's, or any the program table has),
+  // else the terminal glyph.
+  paneIcon(t, program) {
+    if (program?.icon) {
+      return program.tint ? svg(program.icon).size(15).flex_none().text_color(t.muted)
+        : image(program.icon).size(15).flex_none();
+    }
+    return svg(ICON("term")).size(15).flex_none().text_color(t.dim);
   }
 
   rowIcon(t, program) {
@@ -602,13 +627,15 @@ export default class LilypadSide extends View {
   // A pane of a tab with several, under its row; the one shown (the pane the row speaks for, in
   // the shown tab) is lit as the shown tab's row is.
   paneRow(t, dark, p, select, machine, chosen) {
-    const name = p.name || p.program?.name || base(p.cwd, machine) || p.title;
+    const words = p.program?.agent ? said(p.title) : "";
+    const name = p.name || (words && words !== p.program?.name ? words : "") || p.program?.name || base(p.cwd, machine) || p.title;
     return h_flex().id(`lilypad-pane-${p.pane}`).w_full().h(28).flex_none().mt(3).pl(40).pr(10).gap(8).items_center().rounded(6)
       .border_1().border_color(chosen ? (dark ? "#4a4c59" : t.border) : "#00000000")
       .when(chosen, el => el.bg(t.selected).shadow_xs())
       .text_size(12.5).text_color(chosen ? t.foreground : t.muted).cursor_pointer()
       .when(!chosen, el => el.hover(st => st.bg(t.hover)))
       .on_click(() => { select(); run("pane.focus", { pane: p.pane }); })
+      .child(this.paneIcon(t, p.program))
       .child(div().flex_1().min_w(0).truncate().child(name))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, p.status, false)));
   }
