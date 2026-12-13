@@ -69,57 +69,65 @@
               "hidden": true
             },
             {
-              "id": "main",
-              "type": "block",
-              "background": "chrome",
-              "content": {
-                "tab": "active",
-                "pane": {
-                  "gap": 8,
-                  "background": "background",
-                  "border": { "width": 1, "color": "border" },
-                  "focus": { "width": 1, "color": "border" },
-                  "corners": { "radii": [12, 12, 12, 12], "outside": "chrome" },
-                  "header": {
-                    "content": { "mod": "lilypad-pane" },
-                    "height": 44,
-                    "position": "top",
-                    "program_background": true
-                  },
-                  "veil": 0.4,
-                  "lone": true,
-                  "focus_lone": false
-                }
-              }
-            },
-            {
-              "id": "panel",
-              "type": "column",
-              "size": { "px": 340 },
-              "min": 260,
-              "max": 900,
-              "hidden": true,
+              "id": "work-split",
+              "type": "row",
+              "gap": 8,
+              "divider": { "width": 2, "color": "#00000000", "hover": "accent" },
               "children": [
                 {
-                  "id": "panel-head",
+                  "id": "main",
                   "type": "block",
-                  "content": { "mod": "lilypad-panel" },
-                  "size": { "px": 44 }
+                  "background": "chrome",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 8,
+                      "background": "background",
+                      "border": { "width": 1, "color": "border" },
+                      "focus": { "width": 1, "color": "border" },
+                      "corners": { "radii": [12, 12, 12, 12], "outside": "chrome" },
+                      "header": {
+                        "content": { "mod": "lilypad-pane" },
+                        "height": 44,
+                        "position": "top",
+                        "program_background": true
+                      },
+                      "veil": 0.4,
+                      "lone": true,
+                      "focus_lone": false
+                    }
+                  }
                 },
                 {
-                  "id": "panel-body",
-                  "type": "stack",
-                  "active": "changes",
+                  "id": "panel",
+                  "type": "column",
+                  "size": { "px": 340 },
+                  "min": 260,
+                  "max": 900,
+                  "hidden": true,
                   "children": [
                     {
-                      "id": "changes",
+                      "id": "panel-head",
                       "type": "block",
-                      "content": { "mod": "changes", "props": { "bare": true } }
+                      "content": { "mod": "lilypad-panel" },
+                      "size": { "px": 44 }
                     },
                     {
-                      "id": "files",
-                      "type": "block",
-                      "content": { "mod": "files", "props": { "bare": true } }
+                      "id": "panel-body",
+                      "type": "stack",
+                      "active": "changes",
+                      "children": [
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": { "mod": "changes", "props": { "bare": true } }
+                        },
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": { "mod": "files", "props": { "bare": true } }
+                        }
+                      ]
                     }
                   ]
                 }
