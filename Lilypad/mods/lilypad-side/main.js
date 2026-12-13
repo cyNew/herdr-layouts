@@ -502,8 +502,8 @@ export default class LilypadSide extends View {
     const over = drag?.kind === "tab" && drag.over === tab.id;
     const closing = this.overTab === tab.id && !drag;
     const head = h_flex().w_full().min_w(0).h(20).gap(8).items_center()
-      .child(div().min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.foreground)
-        .when(attention, el => el.font_semibold()).child(s.name))
+      .child(div().id(`lilypad-name-${tab.id}`).min_w(0).flex_shrink(1).truncate().text_size(13.5).text_color(t.foreground)
+        .when(attention, el => el.font_semibold()).tooltip(s.name).child(s.name))
       .when(s.mine.length > 1, el => el.child(h_flex().id(`lilypad-panes-${tab.id}`).flex_none().h(18).px(3).gap(2).items_center().rounded(4)
         .text_size(12.5).text_color(t.dim).cursor_pointer().hover(st => st.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -636,7 +636,7 @@ export default class LilypadSide extends View {
       .when(!chosen, el => el.hover(st => st.bg(t.hover)))
       .on_click(() => { select(); run("pane.focus", { pane: p.pane }); })
       .child(this.paneIcon(t, p.program))
-      .child(div().flex_1().min_w(0).truncate().child(name))
+      .child(div().id(`lilypad-pane-name-${p.pane}`).flex_1().min_w(0).truncate().tooltip(name).child(name))
       .child(h_flex().w(18).flex_none().justify_center().child(this.mark(t, p.status, false)));
   }
 
